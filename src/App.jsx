@@ -17,7 +17,7 @@ const usarMidia = (consulta) => {
   return vale
 }
 const lerEndereco = () => {
-  const id = location.hash.slice(1)
+  const id = location.hash.slice(1).replace(/^sae$/, 'experiencia')
   return { mapa: id !== '', foco: planetas.some((p) => p.id === id) ? id : null }
 }
 
@@ -26,8 +26,42 @@ function Conteudo({ planeta }) {
     <>
       {planeta.texto?.map((t) => <p key={t}>{t}</p>)}
       {planeta.itens && <dl>{planeta.itens.map((i) => <div key={i.nome}><dt>{i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.nome}</a> : i.nome}</dt>{i.nota && <dd className="nota">{i.nota}</dd>}<dd>{i.texto}</dd></div>)}</dl>}
+      {planeta.fim && <p className="fim">{planeta.fim}</p>}
       {planeta.links && <p className="contatos">{planeta.links.map((l) => <a key={l.nome} href={l.href}>{l.nome}</a>)}</p>}
     </>
+  )
+}
+
+/** Tempo de leitura de cada planeta, em segundos. */
+const duracao = ({ texto = [], itens = [], fim = '' }) => {
+  const palavras = [...texto, ...itens.flatMap((i) => [i.nome, i.nota ?? '', i.texto]), fim].join(' ').split(/\s+/).length
+  return Math.round(Math.min(60, Math.max(9, 5 + palavras / 3.6)))
+}
+
+function Viagem({ t, area, passo, total, pausada, pausar, proximo, encerrar }) {
+  const barra = useRef(null)
+  // O texto rola junto com a barra, para nada ficar escondido.
+  useEffect(() => {
+    if (pausada) return
+    let quadro
+    delete document.querySelector('.painel')?.dataset.livre
+    const rolar = () => {
+      const painel = document.querySelector('.painel')
+      const feito = barra.current?.getAnimations()[0]?.effect.getComputedTiming().progress
+      if (painel && !painel.dataset.livre && feito != null) painel.scrollTop = (painel.scrollHeight - painel.clientHeight) * Math.min(1, Math.max(0, (feito - 0.22) / 0.66))
+      quadro = requestAnimationFrame(rolar)
+    }
+    quadro = requestAnimationFrame(rolar)
+    return () => cancelAnimationFrame(quadro)
+  }, [pausada, area])
+  return (
+    <div className="viagem" role="group" aria-label={t.nome}>
+      <p role="status">{t.passo(passo, total, area.nome)}</p>
+      <div className="trilha"><i ref={barra} key={area.nome} style={{ animationDuration: `${duracao(area)}s`, animationPlayState: pausada ? 'paused' : 'running' }} onAnimationEnd={proximo} /></div>
+      <button className="pausar" type="button" onClick={pausar}>{pausada ? t.continuar : t.pausar}</button>
+      <button type="button" onClick={proximo}>{t.proximo}</button>
+      <button type="button" onClick={encerrar}>{t.encerrar}</button>
+    </div>
   )
 }
 
@@ -60,8 +94,11 @@ export default function App() {
   const celular = usarMidia('(max-width: 760px), (max-aspect-ratio: 4/5)')
   const calmo = usarMidia('(prefers-reduced-motion: reduce)')
   const titulo = useRef(null)
-  const estado = useRef({ mapa: false, foco: null, calmo: false, mouse: { x: 0, y: 0, ativo: false }, giro: { y: 0, preso: false } })
-  useEffect(() => { Object.assign(estado.current, { mapa, foco, calmo }) }, [mapa, foco, calmo])
+  const [viagem, setViagem] = useState(null)
+  const estado = useRef({ mapa: false, foco: null, viagem: false, calmo: false, mouse: { x: 0, y: 0, ativo: false }, giro: { y: 0, preso: false } })
+  useEffect(() => { Object.assign(estado.current, { mapa, foco, calmo, viagem: Boolean(viagem) }) }, [mapa, foco, calmo, viagem])
+  // Voltar ao mapa por qualquer caminho encerra a viagem.
+  if (viagem && !foco) setViagem(null)
 
   useEffect(() => {
     const ouvir = () => setLugar(lerEndereco())
@@ -72,7 +109,7 @@ export default function App() {
     history.pushState(null, '', destino ? `#${destino}` : location.pathname)
     setLugar(lerEndereco())
   }, [])
-  useEffect(() => { if (foco) titulo.current?.focus({ preventScroll: true }) }, [foco])
+  useEffect(() => { if (foco && !document.activeElement?.closest('.viagem')) titulo.current?.focus({ preventScroll: true }) }, [foco])
 
   useEffect(() => {
     const { mouse, giro } = estado.current
@@ -104,6 +141,14 @@ export default function App() {
   const planeta = planetas[indice]
   const vizinho = (n) => planetas[(indice + n + planetas.length) % planetas.length]
 
+  const partir = () => { ir(planetas[0].id); setViagem({ pausada: false }) }
+  const seguir = () => ir(planetas[indice + 1]?.id ?? 'mapa')
+  const parar = (e) => {
+    if (!viagem) return
+    e.currentTarget.dataset.livre = 'sim'
+    setViagem({ pausada: true })
+  }
+
   return (
     <main className={`cosmos ${pronto ? 'pronto' : ''}`}>
       <div className="cena"><Rede aoCair={aoCair}><Cena nomes={planetas.map((p) => t.areas[p.id].nome)} estado={estado} mapa={mapa} foco={foco} escolher={ir} celular={celular} aoCarregar={aoCarregar} aoCair={aoCair} /></Rede></div>
@@ -117,9 +162,11 @@ export default function App() {
         </section>
       )}
       {mapa && !planeta && <h1 className="oculto">{t.mapa}</h1>}
+      {mapa && !planeta && <button className="entrar partir" type="button" onClick={partir}>{t.viagem.iniciar}</button>}
+      {viagem && planeta && <Viagem t={t.viagem} area={t.areas[planeta.id]} passo={indice + 1} total={planetas.length} pausada={viagem.pausada} pausar={() => setViagem({ pausada: !viagem.pausada })} proximo={seguir} encerrar={() => ir('mapa')} />}
       {mapa && <button className="voltar" type="button" onClick={() => ir(planeta ? 'mapa' : '')}>{planeta ? t.voltarMapa : t.voltarInicio}</button>}
       {planeta && (
-        <article className="painel" key={planeta.id} style={{ '--cor': planeta.cores[2] }}>
+        <article className={`painel ${viagem ? 'viajando' : ''}`} key={planeta.id} onWheel={parar} onPointerDown={parar} style={{ '--cor': planeta.cores[2] }}>
           <h2 ref={titulo} tabIndex={-1}>{t.areas[planeta.id].titulo}</h2>
           <Conteudo planeta={t.areas[planeta.id]} />
           <nav aria-label={t.outros}>

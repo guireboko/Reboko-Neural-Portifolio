@@ -36,3 +36,12 @@ a{text-decoration-color:var(--cor,#ffd27a);text-decoration-thickness:2px;text-un
 .idiomas{position:absolute;z-index:7;top:22px;right:22px;display:flex}.idiomas button{min-width:44px;min-height:44px;border:0;background:none;font-weight:600;opacity:.75}.idiomas button[aria-pressed=true]{opacity:1;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:7px}
 dd.nota{color:var(--cor);font-weight:600;font-size:.98rem}
 @media (max-width:760px),(max-aspect-ratio:4/5){.abertura{padding-top:4rem;background:linear-gradient(#0000,#05040fd9 26%);left:0;right:0;bottom:0;padding:4rem 22px 4vh}}
+
+.partir{position:absolute;z-index:5;left:50%;top:69%;translate:-50% 0;animation:surgir .8s 3.2s both}@keyframes surgir{from{opacity:0}}
+.viagem{position:absolute;z-index:6;top:22px;left:50%;translate:-50% 0;display:flex;align-items:center;gap:.2rem 1rem;min-height:44px;padding:0 1.2rem;border-radius:99px;border:1px solid #ffffff59;background:#0b0820cc;white-space:nowrap}
+.viagem p{margin:0;font-weight:600}.viagem button{min-height:44px;border:0;background:none;padding:0 .3rem;font-weight:600}.viagem button:hover{text-decoration:underline;text-underline-offset:6px}
+.trilha{width:7rem;height:4px;border-radius:4px;background:#ffffff33;overflow:hidden}.trilha i{display:block;height:100%;background:#ffd27a;transform-origin:left;animation:encher linear both}@keyframes encher{from{transform:scaleX(0)}}
+.fim{margin-top:1rem!important}
+.painel.viajando{top:calc(50% + 36px);max-height:calc(100vh - 116px);animation-delay:1s}
+@media (max-width:760px),(max-aspect-ratio:4/5){.partir{top:60%;left:42%;white-space:nowrap;min-height:48px;padding:.4rem 1.2rem;font-size:.8rem}.painel.viajando{top:auto;max-height:58dvh}.viagem{top:78px;left:22px;right:22px;translate:none;flex-wrap:wrap;justify-content:space-between;border-radius:22px;padding:.5rem 1rem 0}.trilha{flex:1;min-width:4rem}.viagem p{font-size:.95rem}}
+@media (prefers-reduced-motion:reduce){.trilha,.pausar{display:none}}

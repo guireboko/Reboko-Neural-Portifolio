@@ -195,15 +195,20 @@ function Voo({ estado, uniforms, celular }) {
   const olhar = useMemo(() => new THREE.Vector3(), [])
   const destino = useMemo(() => new THREE.Vector3(), [])
   const alvo = useMemo(() => new THREE.Vector3(), [])
+  const salto = useRef({ foco: null, resta: 0 })
   useFrame(({ camera, clock, size, gl }, dt) => {
-    const { mapa, foco, calmo, mouse } = estado.current
+    const { mapa, foco, calmo, mouse, viagem } = estado.current
+    // Na viagem, cada troca de planeta é um salto curto entre as estrelas.
+    const s = salto.current
+    if (s.foco !== foco) Object.assign(s, { foco, resta: viagem && foco ? 1 : 0 })
+    s.resta = Math.max(0, s.resta - dt / 1.5)
     const passo = calmo ? 60 : 1
     uniforms.uTempo.value = calmo ? 4 : clock.elapsedTime
     uniforms.uEscala.value = gl.getPixelRatio()
     uniforms.uTamanho.value = size.height * (celular ? 0.0165 : 0.0165)
     const antes = uniforms.uPensar.value
     uniforms.uPensar.value = calmo ? Number(mapa) : THREE.MathUtils.clamp(antes + (mapa ? dt : -dt) / 3.4, 0, 1)
-    uniforms.uWarp.value = calmo ? 0 : Math.sin(THREE.MathUtils.smoothstep(uniforms.uPensar.value, 0.3, 0.9) * Math.PI)
+    uniforms.uWarp.value = calmo ? 0 : Math.max(Math.sin(THREE.MathUtils.smoothstep(uniforms.uPensar.value, 0.3, 0.9) * Math.PI), Math.sin(s.resta * Math.PI) * 0.6)
     const planeta = foco && planetas.find((p) => p.id === foco)
     const p = uniforms.uPensar.value
     if (mapa && !calmo && p < 0.5) {
