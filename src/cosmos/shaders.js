@@ -5,26 +5,6 @@ return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash
 mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fbm(vec3 p){float s=0.,a=.5;for(int i=0;i<6;i++){s+=a*ruido(p);p=p*2.03+7.1;a*=.5;}return s;}`
 
-export const nuvemVert = /* glsl */ `
-uniform float uTempo,uPensar,uTamanho,uEscala;
-attribute vec3 aNormal,aCerebro;attribute float aSorte;varying vec3 vCor;
-mat2 gira(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
-void main(){
-  float c=smoothstep(0.,1.,clamp((uPensar-.3)*2.6-aSorte*.75,0.,1.));
-  float meio=sin(c*3.14159);
-  vec3 p=mix(position,aCerebro,c);p.xz*=gira(meio*2.2);
-  p+=normalize(p+vec3(aSorte-.5,.13,.2))*meio*(.6+aSorte*2.6);
-  p+=normalize(mix(aNormal,aCerebro,c)+1e-4)*(.02+.12*c*aSorte*(.5+.5*sin(uTempo*.7+aSorte*60.)));
-  vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;
-  vec3 quente=mix(vec3(1.,.2,.12),vec3(1.,.62,.3),aSorte*aSorte),frio=mix(vec3(1.,.4,.35),vec3(.45,.55,1.),smoothstep(-.8,.8,aCerebro.z));
-  vCor=mix(quente,frio,c)*(.4+meio*.55);
-  float vive=smoothstep(.12,.3,uPensar)*mix(1.,step(.985,aSorte),smoothstep(.85,1.,uPensar));
-  gl_PointSize=vive*uTamanho*(.5+aSorte*.8)*uEscala/-v.z;if(vive<.02)gl_Position=vec4(2.,2.,2.,1.);
-}`
-export const nuvemFrag = /* glsl */ `
-varying vec3 vCor;
-void main(){vec2 q=gl_PointCoord-.5;if(dot(q,q)>.25)discard;gl_FragColor=vec4(vCor,1.);}`
-
 export const estrelaVert = /* glsl */ `
 uniform float uTempo,uEscala;attribute float aTam;attribute vec3 aCor;varying vec3 vCor;varying float vB;
 void main(){vCor=aCor;vB=.65+.35*sin(uTempo*(.4+aTam)+position.x*9.);vec4 v=modelViewMatrix*vec4(position,1.);

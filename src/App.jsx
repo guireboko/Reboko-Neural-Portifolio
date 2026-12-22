@@ -21,11 +21,16 @@ const lerEndereco = () => {
   return { mapa: id !== '', foco: planetas.some((p) => p.id === id) ? id : null }
 }
 
+/** O nome sobe letra por letra; quem usa leitor de tela ouve a palavra inteira. */
+function Letras({ palavra, espera = 0 }) {
+  return <b className="letras" aria-hidden="true">{[...palavra].map((l, i) => <i key={i} style={{ '--n': i + espera }}>{l}</i>)}</b>
+}
+
 function Conteudo({ planeta }) {
   return (
     <>
       {planeta.texto?.map((t) => <p key={t}>{t}</p>)}
-      {planeta.itens && <dl>{planeta.itens.map((i) => <div key={i.nome}><dt>{i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.nome}</a> : i.nome}</dt>{i.nota && <dd className="nota">{i.nota}</dd>}<dd>{i.texto}</dd></div>)}</dl>}
+      {planeta.itens && <dl>{planeta.itens.map((i, n) => <div key={i.nome} style={{ '--i': n }}><dt>{i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.nome}</a> : i.nome}</dt>{i.nota && <dd className="nota">{i.nota}</dd>}<dd>{i.texto}</dd></div>)}</dl>}
       {planeta.fim && <p className="fim">{planeta.fim}</p>}
       {planeta.links && <p className="contatos">{planeta.links.map((l) => <a key={l.nome} href={l.href}>{l.nome}</a>)}</p>}
     </>
@@ -154,7 +159,7 @@ export default function App() {
       <div className="cena"><Rede aoCair={aoCair}><Cena nomes={planetas.map((p) => t.areas[p.id].nome)} estado={estado} mapa={mapa} foco={foco} escolher={ir} celular={celular} aoCarregar={aoCarregar} aoCair={aoCair} /></Rede></div>
       {!mapa && (
         <section className="abertura">
-          <h1>Guilherme <span>Rebouças</span></h1>
+          <h1 aria-label="Guilherme Rebouças"><Letras palavra="Guilherme" /> <span><Letras palavra="Rebouças" espera={9} /></span></h1>
           <p className="chamada">{t.chamada}</p>
           <p>{t.apoio}</p>
           <button className="entrar" type="button" onClick={() => ir('mapa')}>{t.entrar}</button>

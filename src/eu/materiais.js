@@ -1,25 +1,5 @@
 import * as THREE from 'three'
 
-/** Faz qualquer material se desfazer em fagulhas, mantendo as mudanças que ele já tem. */
-export function dissolver(material, uniforme, nome) {
-  const antes = material.onBeforeCompile
-  material.onBeforeCompile = (s) => {
-    antes.call(material, s)
-    s.uniforms.uSumir = uniforme
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLugar;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLugar = position;')
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>
-uniform float uSumir; varying vec3 vLugar;
-float grao(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }`)
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-float resto = grao(floor(vLugar * 90.)) * .7 + (vLugar.y + 2.8) / 4.6 * .3 - uSumir * 1.08;
-if (uSumir > .001 && resto < 0.) discard;`)
-      .replace('#include <opaque_fragment>', 'if (uSumir > .001) outgoingLight += vec3(1., .5, .28) * (1. - smoothstep(0., .12, resto)) * 1.6;\n#include <opaque_fragment>')
-  }
-  material.customProgramCacheKey = () => nome
-  return material
-}
-
 const vertCerebro = (corpo) => `
 uniform float uTempo, uVazio, uTamanho, uEscala; varying vec3 vCor; varying float vForca;
 void main(){

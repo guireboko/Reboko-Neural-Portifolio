@@ -1,6 +1,6 @@
 # Créditos
 
-A cabeça 3D parte do [ICT-FaceKit](https://github.com/USC-ICT/ICT-FaceKit), da USC, ajustado a fotos do Guilherme.
+O relevo do retrato 3D usa a foto de perfil do Guilherme e a profundidade de uma cabeça do [ICT-FaceKit](https://github.com/USC-ICT/ICT-FaceKit), da USC, ajustada ao rosto dele.
 
 ```
 MIT License
