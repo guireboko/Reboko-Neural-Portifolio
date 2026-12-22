@@ -34,22 +34,26 @@ function semear(malhas, cerebro, total) {
 
 /** Cabeça de ICT-FaceKit (MIT) ajustada às fotos. Posições em centímetros. */
 function lerCabeca(dados) {
-  const [n, tris, nUv] = new Uint32Array(dados, 0, 3)
-  let i = 12
+  const [n, tris, nUv, nPisca] = new Uint32Array(dados, 0, 4)
+  let i = 16
   const ler = (Tipo, total) => { const a = new Tipo(dados.slice(i, i + total * 2)); i += total * 2; return a }
   const pos = Float32Array.from(ler(Int16Array, n * 3), (v) => v / 1500)
   const nor = Float32Array.from(ler(Int16Array, n * 3), (v) => v / 32767)
   const ao = ler(Uint16Array, n)
   const uv = ler(Uint16Array, nUv * 2)
   const cantos = ler(Uint16Array, tris * 6)
+  const quais = ler(Uint16Array, nPisca)
+  const quanto = ler(Int16Array, nPisca * 3)
+  const pisca = new Float32Array(n * 3)
+  quais.forEach((v, j) => { for (let e = 0; e < 3; e++) pisca[v * 3 + e] = quanto[j * 3 + e] / 3000 })
   const vistos = new Map()
-  const [p, q, t, o, indice] = [[], [], [], [], []]
+  const [p, q, t, o, d, indice] = [[], [], [], [], [], []]
   for (let c = 0; c < cantos.length; c += 2) {
     const [v, u] = [cantos[c], cantos[c + 1]]
     const chave = v * 65536 + u
     if (!vistos.has(chave)) {
       vistos.set(chave, o.length)
-      for (let e = 0; e < 3; e++) { p.push(pos[v * 3 + e] * K); q.push(nor[v * 3 + e]) }
+      for (let e = 0; e < 3; e++) { p.push(pos[v * 3 + e] * K); q.push(nor[v * 3 + e]); d.push(pisca[v * 3 + e] * K) }
       t.push(uv[u * 2] / 65534, 1 - uv[u * 2 + 1] / 32767)
       o.push(ao[v] / 65535)
     }
@@ -58,7 +62,33 @@ function lerCabeca(dados) {
   const g = new THREE.BufferGeometry()
   for (const [nome, d, tam] of [['position', p, 3], ['normal', q, 3], ['uv', t, 2], ['ao', o, 1]]) g.setAttribute(nome, new THREE.Float32BufferAttribute(d, tam))
   g.setIndex(indice)
+  g.morphTargetsRelative = true
+  g.morphAttributes.position = [new THREE.Float32BufferAttribute(d, 3)]
   return { g, pos, nor, cantos }
+}
+
+/** Os olhos seguem um ponto da cena, com pequenos desvios e piscadas. */
+function olharPara(cabeca, olhos, palpebras) {
+  const v = new THREE.Vector3()
+  const meio = olhos[0].position.clone().add(olhos[1].position).multiplyScalar(0.5)
+  let [desvioX, desvioY, troca, piscada] = [0, 0, 0, 2.5]
+  return (ponto, t, calmo = false) => {
+    if (!calmo && t > troca) {
+      desvioX = (Math.random() - 0.5) * 0.07
+      desvioY = (Math.random() - 0.5) * 0.04
+      troca = t + 0.7 + Math.random() * 2.2
+    }
+    for (const o of olhos) {
+      // Direção única para os dois olhos; de perto, mirar no ponto exato deixaria vesgo.
+      cabeca.worldToLocal(v.copy(ponto)).sub(meio).normalize()
+      const vale = THREE.MathUtils.smoothstep(v.z, 0.1, 0.7)
+      v.set(THREE.MathUtils.clamp(v.x * vale + desvioX, -0.42, 0.42), THREE.MathUtils.clamp(v.y * vale + desvioY, -0.2, 0.16), 1).normalize()
+      o.userData.olhar.lerp(v, calmo ? 1 : 0.35).normalize()
+    }
+    if (t > piscada + 0.17) piscada = t + (Math.random() < 0.15 ? 0.12 : 2.2 + Math.random() * 3.6)
+    const fecha = calmo || t < piscada ? 0 : Math.sin(((t - piscada) / 0.17) * Math.PI)
+    for (const p of palpebras) p.morphTargetInfluences[0] = fecha * 1.16
+  }
 }
 
 export async function montar(uniforms, celular) {
@@ -69,16 +99,20 @@ export async function montar(uniforms, celular) {
   const material = (m, nome) => dissolver(m, uniforms.uSumir, nome)
   const malha = (g, m) => Object.assign(new THREE.Mesh(g, m), { castShadow: true, receiveShadow: true })
   const cabecaToda = new THREE.Group()
-  cabecaToda.add(malha(forma.g, material(materialPele(pele), 'pele')))
+  const rosto = malha(forma.g, material(materialPele(pele), 'pele'))
+  cabecaToda.add(rosto)
+  const olhos = []
   medidas.olhos.forEach(({ c, r }, i) => {
     const o = olho(c, r, new THREE.Vector3(i ? 0.03 : -0.03, -0.02, 1))
     material(o.material, 'olho')
     o.receiveShadow = true
     cabecaToda.add(o)
+    olhos.push(o)
   })
   const cabelo = fios(forma.pos, forma.nor, forma.cantos, celular ? { mechas: 1100, porMecha: 15, curtos: 7000, SEG: 8, grossura: 1.6 } : {})
   cabecaToda.add(malha(cabelo, material(materialCabelo(), 'cabelo')))
-  cabecaToda.add(new THREE.Mesh(pelos(forma.pos, forma.nor), material(materialCabelo(0), 'pelos')))
+  const fininhos = new THREE.Mesh(pelos(forma.pos, forma.nor), material(materialCabelo(0), 'pelos'))
+  cabecaToda.add(fininhos)
   const brinco = new THREE.MeshPhysicalMaterial({ color: '#e9edf2', metalness: 1, roughness: 0.12, envMapIntensity: 2.5 })
   const armacao = oculos()
   for (const lado of [1, -1]) {
@@ -100,5 +134,5 @@ export async function montar(uniforms, celular) {
   const { pontos, linhas } = materiaisCerebro(uniforms)
   const cerebro = new THREE.Group()
   cerebro.add(new THREE.LineSegments(rede, linhas), new THREE.Points(g, pontos))
-  return { cabeca: cabecaToda, armacao, corpo, cerebro, poeira: semear([forma.g, cabelo], g, celular ? 14000 : 34000) }
+  return { cabeca: cabecaToda, olhar: olharPara(cabecaToda, olhos, [rosto, fininhos]), armacao, corpo, cerebro, poeira: semear([forma.g, cabelo], g, celular ? 14000 : 34000) }
 }

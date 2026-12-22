@@ -7,17 +7,17 @@ float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y
 float vr(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float poro(vec3 x){vec3 i=floor(x),f=fract(x);float d=1.;for(int a=-1;a<2;a++)for(int b=-1;b<2;b++)for(int c=-1;c<2;c++){vec3 g=vec3(a,b,c);vec3 o=g+vec3(h3(i+g),h3(i+g+7.),h3(i+g+13.))-f;d=min(d,dot(o,o));}return sqrt(d);}`
 // onde nasce cabelo: 0 pele, 1 cheio (cm). Igual em JS e GLSL.
-export const DENS = `float densidade(vec3 p){float zf=p.y<5.5?mix(2.6,3.9,smoothstep(2.,5.5,p.y)):p.y<7.3?mix(3.9,7.0,(p.y-5.5)/1.8):mix(7.0,11.5,(p.y-7.3)/1.6);zf+=.35*sin(p.y*5.)+.25*sin(p.x*3.1);float t=inv(-1.2,-4.6,p.z);float a=mix(2.6,-7.4,t),b=mix(8.8,-3.8,t);return smoothstep(a,b,p.y)*inv(.35,-.5,p.z-zf);}`
+export const DENS = `float densidade(vec3 p){float zf=p.y<5.3?mix(2.6,3.9,smoothstep(2.,5.3,p.y)):p.y<6.9?mix(3.9,7.0,(p.y-5.3)/1.6):mix(7.0,11.5,(p.y-6.9)/1.4);zf+=.35*sin(p.y*5.)+.25*sin(p.x*3.1);float t=inv(-1.2,-4.6,p.z);float a=mix(3.9,-7.4,t),b=mix(8.2,-3.8,t);return smoothstep(a,b,p.y)*inv(.6,-1.1,p.z-zf)*(1.-smoothstep(7.1,7.5,abs(p.x))*inv(5.,4.2,p.y)*inv(2.6,2.2,p.z)*smoothstep(-3.6,-2.8,p.z));}`
 const ss = (a, b, v) => {
     v = Math.min(1, Math.max(0, (v - a) / (b - a)))
     return v * v * (3 - 2 * v)
   },
   mx = (a, b, t) => a + (b - a) * t
 export function densidade(x, y, z) {
-  let zf = y < 5.5 ? mx(2.6, 3.9, ss(2, 5.5, y)) : y < 7.3 ? mx(3.9, 7, (y - 5.5) / 1.8) : mx(7, 11.5, (y - 7.3) / 1.6)
+  let zf = y < 5.3 ? mx(2.6, 3.9, ss(2, 5.3, y)) : y < 6.9 ? mx(3.9, 7, (y - 5.3) / 1.6) : mx(7, 11.5, (y - 6.9) / 1.4)
   zf += 0.35 * Math.sin(y * 5) + 0.25 * Math.sin(x * 3.1)
   const t = ss(-1.2, -4.6, z)
-  return ss(mx(2.6, -7.4, t), mx(8.8, -3.8, t), y) * ss(0.35, -0.5, z - zf)
+  return ss(mx(3.9, -7.4, t), mx(8.2, -3.8, t), y) * ss(0.6, -1.1, z - zf) * (1 - ss(7.1, 7.5, Math.abs(x)) * ss(5, 4.2, y) * ss(2.6, 2.2, z) * ss(-3.6, -2.8, z))
 }
 export { ss, mx }
 export function materialPele(mapa) {
@@ -45,7 +45,7 @@ export function materialPele(mapa) {
         `#include <map_fragment>
       float mancha=vr(vL*1.7)*.5+vr(vL*4.3)*.3+vr(vL*11.)*.2;diffuseColor.rgb*=mix(vec3(.93,.88,.87),vec3(1.05,1.07,1.07),mancha);diffuseColor.rgb*=mix(vec3(1.),vec3(.97,.84,.84),smoothstep(.10,.24,(diffuseColor.r-diffuseColor.g)/diffuseColor.r-.42)*step(vL.y,-1.)*step(-6.5,vL.y)*step(6.,vL.z));
       diffuseColor.rgb*=vec3(.92,.82,.79);diffuseColor.rgb*=mix(vec3(.10,.03,.02),vec3(1.),pow(vec3(clamp(vAo*1.12,0.,1.)),vec3(.8,1.05,1.15)));
-      float D=densidade(vL);if(vL.z<2.4&&abs(vL.x)>7.4+.0*vL.y&&vL.y<4.3&&vL.y>-3.)D=0.;float ponto=inv(.50,.12,poro(vL*vec3(9.,7.,9.)));D=pow(D,.62)*step(.02,D);D*=mix(.8+.3*vr(vL*6.),1.,D);gD=D;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.030,.021,.017),clamp(D*mix(.62+.38*ponto,1.08,smoothstep(.4,.8,D)),0.,.96));`,
+      float D=densidade(vL);float ponto=inv(.50,.12,poro(vL*vec3(9.,7.,9.)));D=pow(D,.62)*step(.02,D);D*=mix(.8+.3*vr(vL*6.),1.,D);gD=D;diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.030,.021,.017),vec3(.007,.005,.004),smoothstep(.55,.95,D)),min(.97,1.-pow(1.-clamp(D*mix(.6+.4*ponto,1.05,smoothstep(.45,.85,D)),0.,1.),2.1)));`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -85,6 +85,7 @@ export function olho(centro, raio, olhar) {
     )
   }
   const o = new THREE.Mesh(g, m)
+  o.userData.olhar = u.uO.value
   o.position.fromArray(centro).multiplyScalar(K)
   return o
 }

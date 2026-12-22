@@ -57,7 +57,7 @@ export function cranio(pos) {
     return (G[o] * (1 - a) + G[o + 1] * a) * (1 - b) + (G[o + A + 1] * (1 - a) + G[o + A + 2] * a) * b
   }
 }
-export function fios(pos, nor, faces, { mechas = 2100, porMecha = 22, curtos = 16000, SEG = 11, grossura = 1 } = {}) {
+export function fios(pos, nor, faces, { mechas = 2100, porMecha = 22, curtos = 34000, SEG = 11, grossura = 1 } = {}) {
   const R = sorte(7),
     raio = cranio(pos)
   const T = []
@@ -149,20 +149,23 @@ export function fios(pos, nor, faces, { mechas = 2100, porMecha = 22, curtos = 1
       p0 = r.slice(0, 3),
       n0 = un(r.slice(3))
     const D = densidade(...p0)
-    if (D < 0.66 || R() > D) continue
+    if (D < 0.62 || R() > ss(0.55, 0.9, D)) continue
     const topo = ss(0.18, 0.62, n0[1]) * ss(6.5, 8.5, p0[1]),
       fr = ss(4.5, 8.5, p0[2]) * ss(6.8, 8.6, p0[1]),
       nuca = ss(-2, -6, p0[2]) * (1 - topo)
-    let comp = mx(0.6, 1.5, ss(0.66, 1, D))
+    // a frente vai para cima e para trás, sem franja
+    const frente = ss(2.5, 7, p0[2]) * ss(6, 7.6, p0[1])
+    let comp = mx(0.35, 1.6, ss(0.62, 1, D))
     comp = mx(comp, 3.9, topo)
-    comp = mx(comp, 4.0, fr)
+    comp = mx(comp, 3.1, fr)
     comp = mx(comp, 2.1, nuca * ss(0.6, 1, D))
     comp *= 0.78 + R() * 0.42
-    let fl = [p0[0] - redemoinho[0], p0[1] - redemoinho[1], p0[2] - redemoinho[2]]
+    let fl = un([p0[0] - redemoinho[0], p0[1] - redemoinho[1], p0[2] - redemoinho[2]])
+    fl = un([mx(fl[0], p0[0] * 0.08 + 0.25, frente), mx(fl[1], 0.45, frente), mx(fl[2], -0.8, frente)])
     const k = dt(fl, n0)
     fl = un(fl.map((v, e) => v - n0[e] * k))
     fl = un([fl[0] + (R() - 0.5) * 0.9, fl[1] + (R() - 0.5) * 0.5, fl[2] + (R() - 0.5) * 0.9])
-    const sobe = mx(0.16, 1.1, topo) * (1 - 0.25 * fr) * (0.8 + R() * 0.4)
+    const sobe = mx(mx(0.16, 1.1, topo), 1.15, frente) * (0.8 + R() * 0.4)
     let d = un([0, 1, 2].map((e) => n0[e] * sobe + fl[e] * 0.75))
     const ds = comp / SEG,
       G = [],
@@ -175,7 +178,7 @@ export function fios(pos, nor, faces, { mechas = 2100, porMecha = 22, curtos = 1
       const ca = un([p[0] - C[0], p[1] - C[1], p[2] - C[2]])
       const kk = dt(fl, ca)
       const ft = un(fl.map((v, e) => v - ca[e] * kk))
-      d = un([0, 1, 2].map((e) => d[e] + (ft[e] * 0.42 + (e === 1 ? -0.3 - 0.25 * fr : 0)) * ds * (0.4 + f)))
+      d = un([0, 1, 2].map((e) => d[e] + (ft[e] * 0.42 + (e === 1 ? -0.3 * (1 - frente) : 0)) * ds * (0.4 + f)))
       p = [0, 1, 2].map((e) => p[e] + d[e] * ds)
       fora(p, 0.12 + 0.55 * topo * Math.min(1, f * 2))
     }
@@ -226,10 +229,12 @@ export function fios(pos, nor, faces, { mechas = 2100, porMecha = 22, curtos = 1
       n0 = un(r.slice(3)),
       D = densidade(...p0)
     if (D < 0.1 || D > 0.97 || R() > D * 1.6) continue
-    let fl = [p0[0] - redemoinho[0], p0[1] - redemoinho[1] - 3, p0[2] - redemoinho[2]]
+    const frente = ss(2.5, 7, p0[2]) * ss(6, 7.4, p0[1])
+    let fl = un([p0[0] - redemoinho[0], p0[1] - redemoinho[1] - 3, p0[2] - redemoinho[2]])
+    fl = [mx(fl[0], (R() - 0.5) * 0.8, frente), mx(fl[1], 0.6, frente), mx(fl[2], -0.8, frente)]
     const k = dt(fl, n0)
     fl = un(fl.map((v, e) => v - n0[e] * k))
-    const c = mx(0.07, 1.15, ss(0.25, 0.9, D)) * (0.7 + R() * 0.6)
+    const c = mx(0.05, 1.0, ss(0.2, 1, D) ** 1.3) * (0.7 + R() * 0.6)
     const L = []
     for (let i = 0; i <= 3; i++) {
       const f = i / 3
@@ -288,8 +293,9 @@ export function pelos(pos, nor) {
     TG = [],
     NV = [],
     PR = [],
-    IX = []
-  const fita = (L, w, tom, n0) => {
+    IX = [],
+    MV = []
+  const fita = (L, w, tom, n0, mexe = [0, 0, 0]) => {
     const b = P.length / 3,
       n = L.length
     for (let i = 0; i < n; i++) {
@@ -304,6 +310,7 @@ export function pelos(pos, nor) {
         TG.push(...u)
         NV.push(...n0)
         PR.push(3, f, tom)
+        MV.push(...mexe)
       }
       if (i < n - 1) {
         const o = b + i * 2
@@ -333,7 +340,7 @@ export function pelos(pos, nor) {
     [-1, sobrancelha.map((p) => [-p[0], p[1]])],
   ]) {
     for (let k = 0; k < 620; k++) {
-      const u = Math.pow(R(), 0.92) * (pts.length - 1),
+      const u = Math.pow(R(), 0.92) * (pts.length - 1) * 0.93,
         a = Math.min(pts.length - 2, u | 0),
         f = u - a,
         g = u / (pts.length - 1)
@@ -343,7 +350,8 @@ export function pelos(pos, nor) {
         y = pts[a][1] * (1 - f) + pts[a + 1][1] * f + o
       const [z, n] = perto(x, y)
       const ang = mx(1.15, 0.12, ss(0, 0.35, g)) - o * 1.1 + (R() - 0.5) * 0.35
-      const c = (1 - 0.6 * ss(0.7, 1, g)) * mx(0.55, 0.75, ss(0, 0.4, g)) * (0.7 + R() * 0.5)
+      const cabe = Math.max(0.1, 5.25 - lado * x)
+      const c = Math.min(cabe * (0.6 + R() * 0.4), (1 - 0.6 * ss(0.7, 1, g)) * mx(0.55, 0.75, ss(0, 0.4, g)) * (0.7 + R() * 0.5))
       const L = []
       for (let i = 0; i <= 4; i++) {
         const q = i / 4
@@ -359,22 +367,25 @@ export function pelos(pos, nor) {
     for (const up of [1, 0]) {
       const L = cilios[lado > 0 ? 0 : 1][up ? 0 : 1]
       if (L.length < 4) continue
-      for (let k = 0; k < (up ? 150 : 75); k++) {
+      for (let k = 0; k < (up ? 150 : 48); k++) {
         const u = R() * (L.length - 1.01),
           i = u | 0,
           f = u - i,
-          p = [0, 1, 2].map((j) => L[i][j] * (1 - f) + L[i + 1][j] * f),
+          p = [0, 1, 2, 3, 4, 5].map((j) => L[i][j] * (1 - f) + L[i + 1][j] * f),
           g = u / L.length
-        const c = (up ? mx(0.5, 0.85, g) : 0.32) * (0.7 + R() * 0.45),
+        const c = (up ? mx(0.5, 0.85, g) : 0.22) * (0.7 + R() * 0.45),
           sx = lado * mx(-0.25, 0.75, g) + (R() - 0.5) * 0.25
         const Q = []
         for (let s = 0; s <= 4; s++) {
           const q = s / 4
           Q.push([p[0] + sx * c * q, p[1] + (up ? -0.12 * q + 0.75 * q * q : -0.35 * q) * c, p[2] + (0.95 * q - 0.35 * q * q) * c])
         }
-        fita(Q, up ? 0.014 : 0.009, 0.3, [0, up ? 1 : -1, 0.3])
+        fita(Q, up ? 0.014 : 0.006, 0.3, [0, up ? 1 : -1, 0.3], p.slice(3).map((v) => v * ss(0, 0.12, g)))
       }
     }
   }
-  return monta(P, TG, NV, PR, IX)
+  const g = monta(P, TG, NV, PR, IX)
+  g.morphTargetsRelative = true
+  g.morphAttributes.position = [new THREE.Float32BufferAttribute(MV.map((v) => v * K), 3)]
+  return g
 }

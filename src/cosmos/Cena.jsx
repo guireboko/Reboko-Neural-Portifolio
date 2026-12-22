@@ -88,7 +88,8 @@ function Dobra({ uniforms }) {
 function Eu({ partes, uniforms, estado, celular }) {
   const grupo = useRef()
   const inteiro = useRef()
-  useFrame(({ clock }, dt) => {
+  const alvo = useMemo(() => new THREE.Vector3(), [])
+  useFrame(({ clock, camera }, dt) => {
     const g = grupo.current
     const { mapa, calmo, mouse, giro } = estado.current
     const t = calmo ? 0 : clock.elapsedTime
@@ -104,6 +105,7 @@ function Eu({ partes, uniforms, estado, celular }) {
     const solta = mapa ? 0 : 1
     partes.cabeca.rotation.y = aproximar(partes.cabeca.rotation.y, solta * (mouse.x * 0.3 + (celular ? 0 : -0.14) + Math.sin(t * 0.45) * 0.05), 3.2, dt)
     partes.cabeca.rotation.x = aproximar(partes.cabeca.rotation.x, solta * (-mouse.y * 0.13 + Math.sin(t * 0.7) * 0.012), 3.2, dt)
+    if (inteiro.current.visible) partes.olhar(alvo.copy(camera.position).add({ x: mouse.x * camera.position.z * 0.16, y: mouse.y * camera.position.z * 0.1, z: 0 }), t, calmo)
     partes.corpo.scale.z = 1 + Math.sin(t * 1.3) * 0.006
     const alvoY = mente ? 0.75 + Math.sin(t * 0.25) * 0.5 : solta * ((celular ? 0 : -0.16) + giro.y)
     g.rotation.y = aproximar(g.rotation.y, alvoY, giro.preso ? 14 : 3, dt)
