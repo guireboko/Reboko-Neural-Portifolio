@@ -20,7 +20,7 @@ export const textos = {
       projetos: { nome: 'Projetos', titulo: 'O que eu já construí', itens: [
         { nome: 'Rosa & Cia Digital', texto: 'Loja, gestão, pagamentos, painéis, aplicativo e IA para uma floricultura real. Feito em grupo.' },
         { nome: 'thIAgo', texto: 'Assistente que responde dúvidas de gestão de acessos consultando documentos e mostrando as fontes. FastAPI e React.' },
-        { nome: 'Seis ferramentas de código aberto', texto: 'Acessibilidade, testes e revisão de código, publicadas com testes automáticos no Linux e no Windows.', link: G },
+        { nome: 'Oito ferramentas de código aberto', texto: 'Acessibilidade, testes, revisão de código e PostgreSQL, publicadas com testes automáticos no Linux e no Windows.', link: G },
         { nome: 'Reboko Yupoo API', texto: 'Catálogo ligado aos álbuns de fornecedores, entregue como freelancer.' },
         { nome: 'Quintal', texto: 'Um passeio interativo onde cada ferramenta vira uma brincadeira.', link: 'https://guireboko.github.io/quintal/' }] },
       sae: { nome: 'SAE', titulo: 'SAE', texto: [
@@ -53,7 +53,7 @@ export const textos = {
       projetos: { nome: 'Projects', titulo: "What I've built", itens: [
         { nome: 'Rosa & Cia Digital', texto: 'Store, management, payments, dashboards, mobile app and AI for a real flower shop. Built as a group.' },
         { nome: 'thIAgo', texto: 'An assistant that answers access management questions by searching documents and showing its sources. FastAPI and React.' },
-        { nome: 'Six open source tools', texto: 'Accessibility, testing and code review, published with automated tests on Linux and Windows.', link: G },
+        { nome: 'Eight open source tools', texto: 'Accessibility, testing, code review and PostgreSQL, published with automated tests on Linux and Windows.', link: G },
         { nome: 'Reboko Yupoo API', texto: "A catalog connected to suppliers' albums, delivered as a freelancer." },
         { nome: 'Quintal', texto: 'An interactive stroll where each tool becomes something to play with.', link: 'https://guireboko.github.io/quintal/' }] },
       sae: { nome: 'SAE', titulo: 'SAE', texto: [
