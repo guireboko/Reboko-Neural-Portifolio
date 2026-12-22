@@ -1,8 +1,10 @@
 import * as THREE from 'three'
 
-/** Faz qualquer material se desfazer em fagulhas. `normalFixa` impede que o verso dos fios de cabelo inverta a luz. */
-export function dissolver(material, uniforme, { normalFixa = false, corte = '' } = {}) {
+/** Faz qualquer material se desfazer em fagulhas, mantendo as mudanças que ele já tem. */
+export function dissolver(material, uniforme, nome) {
+  const antes = material.onBeforeCompile
   material.onBeforeCompile = (s) => {
+    antes.call(material, s)
     s.uniforms.uSumir = uniforme
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLugar;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLugar = position;')
     s.fragmentShader = s.fragmentShader
@@ -11,12 +13,10 @@ uniform float uSumir; varying vec3 vLugar;
 float grao(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 float resto = grao(floor(vLugar * 90.)) * .7 + (vLugar.y + 2.8) / 4.6 * .3 - uSumir * 1.08;
-if (uSumir > .001 && resto < 0.) discard;
-${corte}`)
-      .replace('#include <opaque_fragment>', 'if (uSumir > .001) outgoingLight += vec3(1., .5, .28) * smoothstep(.12, 0., resto) * 1.6;\n#include <opaque_fragment>')
-    if (normalFixa) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+if (uSumir > .001 && resto < 0.) discard;`)
+      .replace('#include <opaque_fragment>', 'if (uSumir > .001) outgoingLight += vec3(1., .5, .28) * (1. - smoothstep(0., .12, resto)) * 1.6;\n#include <opaque_fragment>')
   }
-  material.customProgramCacheKey = () => `${normalFixa}${corte}`
+  material.customProgramCacheKey = () => nome
   return material
 }
 

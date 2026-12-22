@@ -110,11 +110,11 @@ function Eu({ partes, uniforms, estado, celular }) {
     const passo = calmo ? 60 : mente === mapa ? 6 : 2.5
     // Só vai para o centro depois que a câmera entrou na testa.
     g.position.x = aproximar(g.position.x, mente || celular ? 0 : 1.7, passo, dt)
-    g.position.y = aproximar(g.position.y, mente ? 0 : celular ? 1.0 : 0.3, passo, dt)
+    g.position.y = aproximar(g.position.y, mente ? 0 : celular ? 1.0 : 0.18, passo, dt)
     g.scale.setScalar(aproximar(g.scale.x, celular ? (mente ? 0.5 : 0.72) : mente ? 1 : 1.12, passo, dt))
   })
   return (
-    <group ref={grupo} position={[celular ? 0 : 1.7, celular ? 1 : 0.3, 0]} scale={celular ? 0.72 : 1.12}>
+    <group ref={grupo} position={[celular ? 0 : 1.7, celular ? 1 : 0.18, 0]} scale={celular ? 0.72 : 1.12}>
       <group ref={inteiro}><primitive object={partes.cabeca} /><primitive object={partes.corpo} /></group>
       <primitive object={partes.cerebro} />
       <points geometry={partes.poeira} frustumCulled={false}><shaderMaterial args={[{ vertexShader: glsl.nuvemVert, fragmentShader: glsl.nuvemFrag, uniforms }]} /></points>
@@ -129,15 +129,15 @@ function Luzes({ celular }) {
     const sala = new RoomEnvironment()
     const ambiente = forno.fromScene(sala, 0.04)
     scene.environment = ambiente.texture
-    scene.environmentIntensity = 0.38
+    scene.environmentIntensity = 0.26
     return () => { scene.environment = null; ambiente.dispose(); forno.dispose() }
   }, [gl, scene])
   return (
     <>
-      <directionalLight color="#fff0e0" intensity={2.3} position={[3.4, 3.2, 5]} castShadow shadow-mapSize={celular ? [1024, 1024] : [2048, 2048]} shadow-bias={-0.0006} shadow-normalBias={0.02}
+      <directionalLight color="#fff0e0" intensity={2.0} position={[3.6, 3.4, 5.4]} castShadow shadow-mapSize={celular ? [1024, 1024] : [2048, 2048]} shadow-bias={-0.0006} shadow-normalBias={0.02}
         shadow-camera-left={-4} shadow-camera-right={5} shadow-camera-top={4} shadow-camera-bottom={-4} />
-      <directionalLight color="#c9a4ff" intensity={1.1} position={[-4, 2, -3]} />
-      <directionalLight color="#ff9a6a" intensity={1.1} position={[5, 1, -3]} />
+      <directionalLight color="#cdbcff" intensity={1.9} position={[-4, 3, -5]} />
+      <directionalLight color="#ffc9a0" intensity={1.5} position={[5, 1, -5]} />
     </>
   )
 }
@@ -205,7 +205,7 @@ function Voo({ estado, uniforms, celular }) {
     const planeta = foco && planetas.find((p) => p.id === foco)
     const p = uniforms.uPensar.value
     if (mapa && !calmo && p < 0.5) {
-      const [x, y] = celular ? [0, 1.6] : [1.7, 1.22]
+      const [x, y] = celular ? [0, 1.6] : [1.7, 0.98]
       alvo.set(x, y, 0)
       destino.set(x, y, p < 0.12 ? 5 : 1.5)
     } else if (planeta) {
@@ -234,7 +234,7 @@ function Voo({ estado, uniforms, celular }) {
 function Brilho({ celular }) {
   const { gl, scene, camera, size } = useThree()
   const composto = useMemo(() => {
-    const c = new EffectComposer(gl)
+    const c = new EffectComposer(gl, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: celular ? 2 : 4 }))
     c.addPass(new RenderPass(scene, camera))
     c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.7, 0.8))
     c.addPass(new OutputPass())
