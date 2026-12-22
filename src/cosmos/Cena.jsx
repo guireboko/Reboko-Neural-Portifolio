@@ -5,14 +5,15 @@ import * as THREE from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { planetas } from '../data/cosmos'
-import { criarNuvem } from './nuvem'
+import { montar } from '../eu/montar'
 import * as glsl from './shaders'
 
 const aproximar = THREE.MathUtils.damp
 
-function Nebulosa({ celular }) {
+function Nebulosa({ celular, uniforms }) {
   const { gl } = useThree()
   const alvo = useMemo(() => new THREE.WebGLRenderTarget(celular ? 1024 : 2048, celular ? 512 : 1024, { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping }), [celular])
   const esfera = useRef()
@@ -28,7 +29,11 @@ function Nebulosa({ celular }) {
     quadro.geometry.dispose()
     return () => alvo.dispose()
   }, [gl, alvo])
-  useFrame((_, dt) => { esfera.current.rotation.y += dt * 0.006 })
+  // Atrás do retrato o céu fica escuro; dentro da mente ele acende.
+  useFrame((_, dt) => {
+    esfera.current.rotation.y += dt * 0.006
+    esfera.current.material.color.setScalar(0.3 + 0.7 * uniforms.uPensar.value)
+  })
   return (
     <mesh ref={esfera} rotation={[0.15, Math.PI * 0.72, 0]} renderOrder={-2}>
       <sphereGeometry args={[60, 48, 32]} />
@@ -80,36 +85,71 @@ function Dobra({ uniforms }) {
   return <lineSegments ref={linhas} geometry={geometria} frustumCulled={false}><shaderMaterial args={[{ vertexShader: glsl.warpVert, fragmentShader: glsl.warpFrag, uniforms }]} transparent depthWrite={false} blending={THREE.AdditiveBlending} /></lineSegments>
 }
 
-function Eu({ geometria, uniforms, estado, celular }) {
+function Eu({ partes, uniforms, estado, celular }) {
   const grupo = useRef()
-  const raio = useMemo(() => new THREE.Raycaster(), [])
-  const plano = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.6), [])
-  const toque = useMemo(() => new THREE.Vector3(), [])
-  useFrame(({ clock, camera }, dt) => {
+  const inteiro = useRef()
+  useFrame(({ clock }, dt) => {
     const g = grupo.current
     const { mapa, calmo, mouse, giro } = estado.current
     const t = calmo ? 0 : clock.elapsedTime
-    giro.y = giro.preso ? giro.y : aproximar(giro.y, 0, 1.4, dt)
-    const alvoY = mapa ? 0.75 + Math.sin(t * 0.25) * 0.5 : (celular ? 0 : -0.2) + mouse.x * 0.45 + Math.sin(t * 0.5) * 0.1 + giro.y
+    const pensar = uniforms.uPensar.value
+    const mente = pensar > 0.5
+    giro.y = giro.preso ? giro.y : aproximar(giro.y, 0, 1.2, dt)
+    inteiro.current.visible = pensar < 0.56
+    partes.cerebro.visible = pensar > 0.7
+    partes.armacao.visible = pensar < 0.16
+    uniforms.uSumir.value = THREE.MathUtils.smoothstep(pensar, 0.16, 0.5)
+    uniforms.uVazio.value = 1 - THREE.MathUtils.smoothstep(pensar, 0.72, 0.98)
+    // A cabeça acompanha o mouse; o corpo quase não se mexe.
+    const solta = mapa ? 0 : 1
+    partes.cabeca.rotation.y = aproximar(partes.cabeca.rotation.y, solta * (mouse.x * 0.3 + (celular ? 0 : -0.14) + Math.sin(t * 0.45) * 0.05), 3.2, dt)
+    partes.cabeca.rotation.x = aproximar(partes.cabeca.rotation.x, solta * (-mouse.y * 0.13 + Math.sin(t * 0.7) * 0.012), 3.2, dt)
+    partes.corpo.scale.z = 1 + Math.sin(t * 1.3) * 0.006
+    const alvoY = mente ? 0.75 + Math.sin(t * 0.25) * 0.5 : solta * ((celular ? 0 : -0.16) + giro.y)
     g.rotation.y = aproximar(g.rotation.y, alvoY, giro.preso ? 14 : 3, dt)
-    g.rotation.x = aproximar(g.rotation.x, mapa ? 0.1 : -mouse.y * 0.16, 3, dt)
-    g.position.x = aproximar(g.position.x, mapa || celular ? 0 : 1.75, 2.2, dt)
-    g.position.y = aproximar(g.position.y, mapa ? 0 : celular ? 0.85 : 0.12, 2.2, dt)
-    g.scale.setScalar(aproximar(g.scale.x, celular ? (mapa ? 0.5 : 0.72) : 1, 2.2, dt))
-    raio.setFromCamera(mouse, camera)
-    raio.ray.intersectPlane(plano, toque)
-    uniforms.uToque.value.set(toque.x, toque.y, aproximar(uniforms.uToque.value.z, mouse.ativo && !giro.preso && !mapa && !calmo ? 1 : 0, 4, dt))
+    const passo = calmo ? 60 : mente === mapa ? 6 : 2.5
+    // Só vai para o centro depois que a câmera entrou na testa.
+    g.position.x = aproximar(g.position.x, mente || celular ? 0 : 1.7, passo, dt)
+    g.position.y = aproximar(g.position.y, mente ? 0 : celular ? 1.0 : 0.3, passo, dt)
+    g.scale.setScalar(aproximar(g.scale.x, celular ? (mente ? 0.5 : 0.72) : mente ? 1 : 1.12, passo, dt))
   })
-  return <group ref={grupo}><points geometry={geometria} frustumCulled={false}><shaderMaterial args={[{ vertexShader: glsl.nuvemVert, fragmentShader: glsl.nuvemFrag, uniforms }]} /></points></group>
+  return (
+    <group ref={grupo} position={[celular ? 0 : 1.7, celular ? 1 : 0.3, 0]} scale={celular ? 0.72 : 1.12}>
+      <group ref={inteiro}><primitive object={partes.cabeca} /><primitive object={partes.corpo} /></group>
+      <primitive object={partes.cerebro} />
+      <points geometry={partes.poeira} frustumCulled={false}><shaderMaterial args={[{ vertexShader: glsl.nuvemVert, fragmentShader: glsl.nuvemFrag, uniforms }]} /></points>
+    </group>
+  )
 }
 
-function Planeta({ dados, indice, estado, escolhido, visivel, escolher, celular, tempo }) {
+function Luzes({ celular }) {
+  const { gl, scene } = useThree()
+  useEffect(() => {
+    const forno = new THREE.PMREMGenerator(gl)
+    const sala = new RoomEnvironment()
+    const ambiente = forno.fromScene(sala, 0.04)
+    scene.environment = ambiente.texture
+    scene.environmentIntensity = 0.38
+    return () => { scene.environment = null; ambiente.dispose(); forno.dispose() }
+  }, [gl, scene])
+  return (
+    <>
+      <directionalLight color="#fff0e0" intensity={2.3} position={[3.4, 3.2, 5]} castShadow shadow-mapSize={celular ? [1024, 1024] : [2048, 2048]} shadow-bias={-0.0006} shadow-normalBias={0.02}
+        shadow-camera-left={-4} shadow-camera-right={5} shadow-camera-top={4} shadow-camera-bottom={-4} />
+      <directionalLight color="#c9a4ff" intensity={1.1} position={[-4, 2, -3]} />
+      <directionalLight color="#ff9a6a" intensity={1.1} position={[5, 1, -3]} />
+    </>
+  )
+}
+
+function Planeta({ dados, nome, indice, estado, escolhido, visivel, escolher, celular, tempo, abrir }) {
   const grupo = useRef()
+  const rotulo = useRef(null)
   const [perto, setPerto] = useState(false)
   const uniforms = useMemo(() => {
     const [a, b, c] = dados.cores.map((x) => new THREE.Color(x))
-    return { uTempo: tempo, uTipo: { value: dados.tipo }, uA: { value: a }, uB: { value: b }, uC: { value: c } }
-  }, [dados, tempo])
+    return { uTempo: tempo, uAbrir: abrir, uTipo: { value: dados.tipo }, uA: { value: a }, uB: { value: b }, uC: { value: c } }
+  }, [dados, tempo, abrir])
   const lugar = celular ? dados.celular : dados.lugar
   const raio = dados.raio * (celular ? 0.62 : 1)
   useFrame(({ clock }, dt) => {
@@ -117,9 +157,10 @@ function Planeta({ dados, indice, estado, escolhido, visivel, escolher, celular,
     const { mapa, calmo, foco } = estado.current
     const t = calmo ? 0 : clock.elapsedTime
     const aberto = mapa ? 1 : 0
-    const s = aproximar(g.scale.x, aberto * (perto && foco !== dados.id ? 1.14 : 1), aberto ? 2.6 - indice * 0.2 : 6, dt)
+    const s = aproximar(g.scale.x, (uniforms.uAbrir.value > 0.8 ? aberto : 0) * (perto && foco !== dados.id ? 1.14 : 1), aberto ? 2.6 - indice * 0.2 : 6, dt)
     g.scale.setScalar(Math.max(s, 0.0001))
     g.visible = s > 0.01
+    if (rotulo.current) rotulo.current.style.visibility = s > 0.7 ? 'visible' : 'hidden'
     const quieto = foco === dados.id ? 0 : 1
     g.position.set(lugar[0] * s, lugar[1] * s + Math.sin(t * 0.6 + indice * 1.7) * 0.07 * quieto, lugar[2])
   })
@@ -141,7 +182,7 @@ function Planeta({ dados, indice, estado, escolhido, visivel, escolher, celular,
       )}
       {visivel && !escolhido && (
         <Html center position={[0, -raio - (celular ? 0.24 : 0.32), 0]} zIndexRange={[4, 1]}>
-          <button className="rotulo" type="button" onClick={() => escolher(dados.id)} onFocus={() => setPerto(true)} onBlur={() => setPerto(false)} onPointerEnter={() => setPerto(true)} onPointerLeave={() => setPerto(false)}>{dados.nome}</button>
+          <button ref={rotulo} className="rotulo" type="button" onClick={() => escolher(dados.id)} onFocus={() => setPerto(true)} onBlur={() => setPerto(false)} onPointerEnter={() => setPerto(true)} onPointerLeave={() => setPerto(false)}>{nome}</button>
         </Html>
       )}
     </group>
@@ -158,12 +199,16 @@ function Voo({ estado, uniforms, celular }) {
     uniforms.uTempo.value = calmo ? 4 : clock.elapsedTime
     uniforms.uEscala.value = gl.getPixelRatio()
     uniforms.uTamanho.value = size.height * (celular ? 0.0165 : 0.0165)
-    uniforms.uNascer.value = calmo ? 1 : Math.min(1, uniforms.uNascer.value + dt / 3.2)
     const antes = uniforms.uPensar.value
-    uniforms.uPensar.value = calmo ? Number(mapa) : THREE.MathUtils.clamp(antes + (mapa ? dt : -dt) / 2.1, 0, 1)
-    uniforms.uWarp.value = calmo ? 0 : Math.sin(uniforms.uPensar.value * Math.PI)
+    uniforms.uPensar.value = calmo ? Number(mapa) : THREE.MathUtils.clamp(antes + (mapa ? dt : -dt) / 3.4, 0, 1)
+    uniforms.uWarp.value = calmo ? 0 : Math.sin(THREE.MathUtils.smoothstep(uniforms.uPensar.value, 0.3, 0.9) * Math.PI)
     const planeta = foco && planetas.find((p) => p.id === foco)
-    if (planeta) {
+    const p = uniforms.uPensar.value
+    if (mapa && !calmo && p < 0.5) {
+      const [x, y] = celular ? [0, 1.6] : [1.7, 1.22]
+      alvo.set(x, y, 0)
+      destino.set(x, y, p < 0.12 ? 5 : 1.5)
+    } else if (planeta) {
       const [x, y, z] = celular ? planeta.celular : planeta.lugar
       const longe = planeta.raio * (celular ? 4.6 : planeta.anel ? 5.4 : 4.6)
       alvo.set(x + (celular ? 0 : longe * 0.3), y - (celular ? longe * 0.27 : 0), z)
@@ -176,7 +221,7 @@ function Voo({ estado, uniforms, celular }) {
       camera.position[e] = aproximar(camera.position[e], destino[e], 2.1 * passo, dt)
       olhar[e] = aproximar(olhar[e], alvo[e], 2.4 * passo, dt)
     }
-    const fov = 34 + uniforms.uWarp.value * 26
+    const fov = 34 + uniforms.uWarp.value * 22
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov
       camera.updateProjectionMatrix()
@@ -191,7 +236,7 @@ function Brilho({ celular }) {
   const composto = useMemo(() => {
     const c = new EffectComposer(gl)
     c.addPass(new RenderPass(scene, camera))
-    c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), celular ? 0.42 : 0.5, 0.75, 0.42))
+    c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.7, 0.8))
     c.addPass(new OutputPass())
     return c
   }, [gl, scene, camera, celular])
@@ -211,26 +256,27 @@ export class Rede extends Component {
   render() { return this.state.caiu ? null : this.props.children }
 }
 
-export function Cena({ estado, mapa, foco, escolher, celular, aoCarregar, aoCair }) {
-  const [geometria, setGeometria] = useState(null)
+export function Cena({ estado, nomes, mapa, foco, escolher, celular, aoCarregar, aoCair }) {
+  const [partes, setPartes] = useState(null)
   const uniforms = useMemo(() => ({
-    uTempo: { value: 0 }, uNascer: { value: 0 }, uPensar: { value: 0 }, uWarp: { value: 0 },
-    uTamanho: { value: 10 }, uEscala: { value: 1 }, uToque: { value: new THREE.Vector3(0, 0, 0) },
+    uTempo: { value: 0 }, uSumir: { value: 0 }, uVazio: { value: 1 }, uPensar: { value: 0 }, uWarp: { value: 0 },
+    uTamanho: { value: 10 }, uEscala: { value: 1 },
   }), [])
   useEffect(() => {
     let vivo = true
-    criarNuvem(celular ? 90000 : 210000).then((g) => { if (vivo) { setGeometria(g); aoCarregar() } }, aoCair)
+    montar(uniforms, celular).then((p) => { if (vivo) { setPartes(p); aoCarregar() } }, (e) => { console.error(e); aoCair() })
     return () => { vivo = false }
-  }, [celular, aoCarregar, aoCair])
+  }, [uniforms, celular, aoCarregar, aoCair])
   return (
-    <Canvas camera={{ position: [0, 0, 16], fov: 34, near: 0.1, far: 140 }} dpr={celular ? [1, 1.5] : [1, 1.75]} gl={{ antialias: false, powerPreference: 'high-performance' }}
-      onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.15 }}>
+    <Canvas shadows="percentage" camera={{ position: [0, 0, 16], fov: 34, near: 0.1, far: 140 }} dpr={celular ? [1, 1.5] : [1, 1.75]} gl={{ antialias: true, powerPreference: 'high-performance' }}
+      onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05 }}>
       <Suspense fallback={null}>
-        <Nebulosa celular={celular} />
+        <Nebulosa celular={celular} uniforms={uniforms} />
+        <Luzes celular={celular} />
         <Estrelas quantas={celular ? 1800 : 4200} uniforms={uniforms} />
         <Dobra uniforms={uniforms} />
-        {geometria && <Eu geometria={geometria} uniforms={uniforms} estado={estado} celular={celular} />}
-        {planetas.map((p, i) => <Planeta key={p.id} dados={p} indice={i} estado={estado} escolhido={foco === p.id} visivel={mapa && !foco} escolher={escolher} celular={celular} tempo={uniforms.uTempo} />)}
+        {partes && <Eu partes={partes} uniforms={uniforms} estado={estado} celular={celular} />}
+        {planetas.map((p, i) => <Planeta key={p.id} dados={p} nome={nomes[i]} indice={i} estado={estado} escolhido={foco === p.id} visivel={mapa && !foco} escolher={escolher} celular={celular} tempo={uniforms.uTempo} abrir={uniforms.uPensar} />)}
         <Voo estado={estado} uniforms={uniforms} celular={celular} />
         <Brilho celular={celular} />
       </Suspense>

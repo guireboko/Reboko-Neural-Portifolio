@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Cena, Rede } from './cosmos/Cena'
-import { planetas } from './data/cosmos'
+import { LINKS, planetas } from './data/cosmos'
+import { textos } from './data/textos'
 
 const temWebgl = (() => {
   try { return Boolean(document.createElement('canvas').getContext('webgl2')) } catch { return false }
@@ -24,24 +25,36 @@ function Conteudo({ planeta }) {
   return (
     <>
       {planeta.texto?.map((t) => <p key={t}>{t}</p>)}
-      {planeta.itens && <dl>{planeta.itens.map((i) => <div key={i.nome}><dt>{i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.nome}</a> : i.nome}</dt><dd>{i.texto}</dd></div>)}</dl>}
+      {planeta.itens && <dl>{planeta.itens.map((i) => <div key={i.nome}><dt>{i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.nome}</a> : i.nome}</dt>{i.nota && <dd className="nota">{i.nota}</dd>}<dd>{i.texto}</dd></div>)}</dl>}
       {planeta.links && <p className="contatos">{planeta.links.map((l) => <a key={l.nome} href={l.href}>{l.nome}</a>)}</p>}
     </>
   )
 }
 
-function SemCena() {
+function Idiomas({ lingua, trocar, rotulo }) {
+  return (
+    <div className="idiomas" role="group" aria-label={rotulo}>
+      {[['pt', 'PT', 'Português'], ['en', 'EN', 'English']].map(([id, curto, longo]) => <button key={id} type="button" lang={id} aria-label={longo} aria-pressed={lingua === id} onClick={() => trocar(id)}>{curto}</button>)}
+    </div>
+  )
+}
+
+function SemCena({ t }) {
   return (
     <main className="simples">
       <h1>Guilherme Rebouças</h1>
-      <p>Seu navegador não conseguiu abrir a versão 3D, então aqui está tudo em texto.</p>
-      {planetas.map((p) => <section key={p.id}><h2>{p.titulo}</h2><Conteudo planeta={p} /></section>)}
+      <p>{t.sem3d}</p>
+      {planetas.map((p) => <section key={p.id}><h2>{t.areas[p.id].titulo}</h2><Conteudo planeta={t.areas[p.id]} /></section>)}
     </main>
   )
 }
 
 export default function App() {
   const [{ mapa, foco }, setLugar] = useState(lerEndereco)
+  const [lingua, setLingua] = useState(() => { const salva = localStorage.getItem('lingua'); return textos[salva] ? salva : navigator.language.startsWith('pt') ? 'pt' : 'en' })
+  const t = textos[lingua]
+  useEffect(() => { document.documentElement.lang = lingua === 'pt' ? 'pt-BR' : 'en' }, [lingua])
+  const trocar = (id) => { localStorage.setItem('lingua', id); setLingua(id) }
   const [pronto, setPronto] = useState(false)
   const [caiu, setCaiu] = useState(!temWebgl)
   const celular = usarMidia('(max-width: 760px), (max-aspect-ratio: 4/5)')
@@ -86,34 +99,37 @@ export default function App() {
 
   const aoCarregar = useCallback(() => setPronto(true), [])
   const aoCair = useCallback(() => setCaiu(true), [])
-  if (caiu) return <SemCena />
+  if (caiu) return <><Idiomas lingua={lingua} trocar={trocar} rotulo={t.idioma} /><SemCena t={t} /></>
   const indice = planetas.findIndex((p) => p.id === foco)
   const planeta = planetas[indice]
   const vizinho = (n) => planetas[(indice + n + planetas.length) % planetas.length]
 
   return (
     <main className={`cosmos ${pronto ? 'pronto' : ''}`}>
-      <div className="cena"><Rede aoCair={aoCair}><Cena estado={estado} mapa={mapa} foco={foco} escolher={ir} celular={celular} aoCarregar={aoCarregar} aoCair={aoCair} /></Rede></div>
+      <div className="cena"><Rede aoCair={aoCair}><Cena nomes={planetas.map((p) => t.areas[p.id].nome)} estado={estado} mapa={mapa} foco={foco} escolher={ir} celular={celular} aoCarregar={aoCarregar} aoCair={aoCair} /></Rede></div>
       {!mapa && (
         <section className="abertura">
           <h1>Guilherme <span>Rebouças</span></h1>
-          <p>Desenvolvedor em São Paulo. Trabalho com segurança da informação e crio coisas para a web com IA.</p>
-          <button className="entrar" type="button" onClick={() => ir('mapa')}>Entrar na minha mente</button>
+          <p className="chamada">{t.chamada}</p>
+          <p>{t.apoio}</p>
+          <button className="entrar" type="button" onClick={() => ir('mapa')}>{t.entrar}</button>
+          <a className="falar" href={LINKS.linkedin}>{t.falar}</a>
         </section>
       )}
-      {mapa && !planeta && <h1 className="oculto">Planetas do portfólio de Guilherme Rebouças</h1>}
-      {mapa && <button className="voltar" type="button" onClick={() => ir(planeta ? 'mapa' : '')}>{planeta ? 'Ver todos os planetas' : 'Voltar ao início'}</button>}
+      {mapa && !planeta && <h1 className="oculto">{t.mapa}</h1>}
+      {mapa && <button className="voltar" type="button" onClick={() => ir(planeta ? 'mapa' : '')}>{planeta ? t.voltarMapa : t.voltarInicio}</button>}
       {planeta && (
         <article className="painel" key={planeta.id} style={{ '--cor': planeta.cores[2] }}>
-          <h2 ref={titulo} tabIndex={-1}>{planeta.titulo}</h2>
-          <Conteudo planeta={planeta} />
-          <nav aria-label="Outros planetas">
-            <button type="button" onClick={() => ir(vizinho(-1).id)}><span aria-hidden="true">←</span> {vizinho(-1).nome}</button>
-            <button type="button" onClick={() => ir(vizinho(1).id)}>{vizinho(1).nome} <span aria-hidden="true">→</span></button>
+          <h2 ref={titulo} tabIndex={-1}>{t.areas[planeta.id].titulo}</h2>
+          <Conteudo planeta={t.areas[planeta.id]} />
+          <nav aria-label={t.outros}>
+            <button type="button" onClick={() => ir(vizinho(-1).id)}><span aria-hidden="true">←</span> {t.areas[vizinho(-1).id].nome}</button>
+            <button type="button" onClick={() => ir(vizinho(1).id)}>{t.areas[vizinho(1).id].nome} <span aria-hidden="true">→</span></button>
           </nav>
         </article>
       )}
-      <p className="carregando" role="status">{pronto ? '' : 'Juntando estrelas…'}</p>
+      <p className="carregando" role="status">{pronto ? '' : t.carregando}</p>
+      <Idiomas lingua={lingua} trocar={trocar} rotulo={t.idioma} />
     </main>
   )
 }
