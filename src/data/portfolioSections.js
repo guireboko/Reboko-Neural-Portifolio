@@ -5,14 +5,14 @@ export const portfolioSections = [
     code: '01',
     position: 'node-top-left',
     title: 'Guilherme Rebouças',
-    subtitle: '20 anos • São Paulo, Brasil',
-    text: 'Sou estudante de Análise e Desenvolvimento de Sistemas na São Paulo Tech School e atuo como estagiário em Gestão de Identidade e Acessos na Stefanini. Minha trajetória mistura desenvolvimento, ambiente corporativo, documentação, atendimento de chamados e criação de soluções com apoio de inteligência artificial.',
+    subtitle: '21 anos • São Paulo, Brasil',
+    text: 'Sou formado em Análise e Desenvolvimento de Sistemas pela São Paulo Tech School e trabalho como Analista de Segurança da Informação Jr. na Stefanini, onde comecei como estagiário. Minha trajetória mistura desenvolvimento, ambiente corporativo, documentação, atendimento de chamados e criação de soluções com apoio de inteligência artificial.',
     details: [
       'No dia a dia, tenho contato com rotinas de IAM, ServiceNow, SAP e regras de acesso. Isso me ajudou a enxergar tecnologia não apenas como código, mas como processo: entender a regra, organizar conhecimento, reduzir erros e transformar informação em algo que ajude pessoas a trabalhar melhor.',
       'Meu objetivo é evoluir como desenvolvedor criando projetos que tenham utilidade real. Gosto de construir coisas que possam ser explicadas, mantidas e reaproveitadas, seja em um ambiente corporativo, em um trabalho freelancer ou em uma experiência visual como este portfólio.',
     ],
     bullets: [
-      'Estudante de ADS na SPTech, com previsão de conclusão em 2026.',
+      'Formado em ADS pela SPTech em 2026.',
       'Atuação corporativa com Gestão de Acessos, SAP, ServiceNow e documentação interna.',
       'Interesse forte por desenvolvimento web, APIs, automação, IA aplicada e experiência de usuário.',
       'Perfil prático: penso em projeto como produto, documentação e evolução contínua.',
@@ -46,15 +46,25 @@ export const portfolioSections = [
     subtitle: 'Experimentos reais com contexto e propósito',
     text: 'Meus projetos mais importantes nasceram de problemas reais: melhorar a rotina de uma equipe, criar uma base de catálogo para freelancer e construir um portfólio que demonstre não só resultado visual, mas também processo, ambição e capacidade de trabalhar com IA.',
     details: [
+      'Em código aberto, publiquei seis ferramentas para quem desenvolve para a web, com nomes brasileiros: jabuti, saci, lusco-fusco, emenda-soneto, pirilampo e telefone-sem-fio. Elas cuidam de acessibilidade, testes e revisão de código.',
+      'O Rosa & Cia Digital foi o projeto final da faculdade, feito em grupo para uma floricultura real: loja online, gestão, pagamentos, painéis, aplicativo e IA.',
       'O thIAgo é um assistente virtual de Gestão de Acessos pensado para consultar uma base de conhecimento com documentos, regras, KTs e histórico anonimizado de chamados. A proposta é apoiar analistas em IAM SAP com respostas diretas, fontes e padronização de processo.',
       'A Reboko Yupoo API nasceu de um trabalho freelancer: um catálogo conectado ao Yupoo, com layout reutilizável e documentação para facilitar integração com novos vendedores. A ideia foi preservar uma base que pudesse ser reaplicada sem reconstruir tudo do zero.',
       'Este portfólio, o Guilherme.OS, é o projeto mais autoral: uma experiência sem scroll tradicional, com robô 3D, transição para cérebro, áreas clicáveis e cards que contam minha jornada. O foco é mostrar tecnologia, estética e processo de criação trabalhando juntos.',
     ],
     bullets: [
+      'Código aberto: seis ferramentas em TypeScript, com testes em Linux e Windows.',
       'thIAgo: FastAPI, React, base de conhecimento, upload de documentos, chunks e busca vetorial.',
       'Reboko Yupoo API: catálogo web, integração com álbuns, paginação, filtros e layout reutilizável.',
       'Guilherme.OS: portfólio 3D com React, Three.js, GLB, animações e interação neural.',
       'Todos os projetos priorizam utilidade, documentação e evolução por etapas.',
+    ],
+    links: [
+      {
+        label: 'Ver projetos no GitHub',
+        href: 'https://github.com/guireboko',
+        external: true,
+      },
     ],
   },
   {
@@ -64,7 +74,7 @@ export const portfolioSections = [
     position: 'node-mid-right',
     title: 'Tecnologias e repertório',
     subtitle: 'Base técnica em construção constante',
-    text: 'Minha stack combina desenvolvimento web, backend, banco de dados, ferramentas corporativas e experimentação com IA. Ainda estou em formação, mas já busco aplicar tecnologia em problemas concretos, com organização e visão de produto.',
+    text: 'Minha stack combina desenvolvimento web, backend, banco de dados, ferramentas corporativas e experimentação com IA. Sigo aprendendo e busco aplicar tecnologia em problemas concretos, com organização e visão de produto.',
     details: [
       'No frontend, tenho contato com JavaScript, React, HTML e CSS, além de preocupação crescente com layout, responsividade, animação e experiência visual. Neste portfólio, também estou explorando Three.js e React Three Fiber para criar uma navegação 3D mais autoral.',
       'No backend e nos dados, trabalho com Java, Node.js, SQL, consumo de APIs e conceitos de integração. Também venho explorando Python e FastAPI em projetos com IA, especialmente no thIAgo, onde o backend organiza documentos, busca trechos relevantes e monta respostas baseadas em contexto.',
@@ -114,6 +124,11 @@ export const portfolioSections = [
       'Disponível para conexões, feedbacks, colaboração e oportunidades.',
     ],
     links: [
+      {
+        label: 'Abrir GitHub',
+        href: 'https://github.com/guireboko',
+        external: true,
+      },
       {
         label: 'Enviar e-mail',
         href: 'mailto:guilhermereboucas05@gmail.com',

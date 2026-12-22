@@ -27,8 +27,8 @@ export const experienceConfig = {
   brainEmissiveIntensity: 0.36,
   intro: {
     name: 'Guilherme Rebouças',
-    age: '20 anos',
-    role: 'Desenvolvedor em formação • IAM • IA aplicada',
+    age: '21 anos',
+    role: 'Desenvolvedor • Segurança da Informação • IA aplicada',
     hint: 'Entrar no núcleo neural',
     helper: 'Arraste para ver o robô por outros ângulos',
   },

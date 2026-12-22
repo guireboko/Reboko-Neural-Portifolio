@@ -5,7 +5,7 @@ const items = [
   {
     icon: '▣',
     title: 'Formação em tecnologia',
-    text: 'Estudante de Análise e Desenvolvimento de Sistemas na SPTech, com foco em desenvolvimento, APIs, banco de dados e soluções digitais.',
+    text: 'Formado em Análise e Desenvolvimento de Sistemas pela SPTech, com foco em desenvolvimento, APIs, banco de dados e soluções digitais.',
   },
   {
     icon: '◇',
