@@ -84,6 +84,8 @@ function Eu({ partes, uniforms, estado, celular }) {
     uniforms.uGiro.value.set(yaw - ombros, ombrosAlto - pitch, calmo ? 0 : -OLHAR.TOMBO * yaw)
     const frente = mola(m.frente, mapa ? 0 : DE_FRENTE[+celular], calmo ? 0.01 : 0.9, dt)
     const inclina = mola(m.inclina, INCLINA[+celular], calmo ? 0.01 : 0.9, dt)
+    // Para que lado, no retrato, fica a câmera.
+    uniforms.uVista.value.set(0, 0, 1).applyEuler(angulos.set(inclina, frente, 0, 'XYZ'))
     uniforms.uCorpo.value.setFromMatrix4(virada.makeRotationFromEuler(angulos.set(inclina - ombrosAlto, frente + ombros, 0, 'XYZ')))
     const tempo = calmo ? 0.01 : 0.75
     const passo = calmo ? 0 : 1
@@ -128,7 +130,7 @@ export function Cena({ estado, areas, mapa, foco, escolher, celular, aoCarregar,
   const uniforms = useMemo(() => ({
     uTempo: { value: 0 }, uSumir: { value: 0 }, uPensar: { value: 0 }, uVoo: { value: 0 },
     uTesta: { value: new THREE.Vector4() }, uCentro: { value: new THREE.Vector3() }, uTelaPx: { value: new THREE.Vector2(0.001, 0) }, uSinal: { value: new THREE.Vector4(-1, 0, 1, 0) }, uCorSinal: { value: new THREE.Color() }, uChegou: { value: 1 },
-    uTamanho: { value: 10 }, uEscala: { value: 1 }, uFormar: { value: 0 }, uGiro: { value: new THREE.Vector3() }, uCorpo: { value: new THREE.Matrix3() }, uLuz: { value: new THREE.Vector3(0, 0, 1) },
+    uTamanho: { value: 10 }, uEscala: { value: 1 }, uFormar: { value: 0 }, uGiro: { value: new THREE.Vector3() }, uCorpo: { value: new THREE.Matrix3() }, uVista: { value: new THREE.Vector3(0, 0, 1) }, uLuz: { value: new THREE.Vector3(0, 0, 1) },
   }), [])
   useEffect(() => {
     let vivo = true

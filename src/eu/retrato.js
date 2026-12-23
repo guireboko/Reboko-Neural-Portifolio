@@ -9,6 +9,9 @@ const NUCA = [-0.05, -0.3, -0.25]
 /** A luz de recorte nas bordas do retrato. Trocar o fundo da abertura pede só mexer aqui. */
 export const CONTORNO = { esquerda: [0.42, 0.46, 0.6], direita: [0.62, 0.5, 0.4], forca: 0.1 }
 
+/** Quanto do efeito de lente de perto some quando a cabeça vira: 0 deixa tudo, 1 tira tudo. */
+const LENTE = 0.9
+
 /** De frente quem aparece é a própria foto, em relevo. Ela some entre estes ângulos (graus) e deixa a cabeça inteira; o segundo par é onde o relevo esticaria. */
 const FOTO_ATE = [4.5, 10, 3.3, 5.6]
 
@@ -20,7 +23,7 @@ const baixar = async (endereco) => {
 
 /** O movimento da cabeça e a onda que abre a testa, iguais na foto e nos pontos. */
 const comum = /* glsl */ `
-uniform vec3 uGiro;uniform mat3 uCorpo;uniform vec3 uPivo;uniform float uTempo;
+uniform vec3 uGiro;uniform mat3 uCorpo;uniform vec3 uPivo,uVista;uniform float uTempo,uLonge,uLente;
 float h1(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float v1(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
 return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -28,7 +31,9 @@ float onda(vec3 p){return clamp(length((p.xy-vec2(0.,.72))*vec2(1.,.85))/3.9+(v1
 // Do pescoço para cima: virar, inclinar e tombar. uCorpo leva o retrato todo, ombros incluídos, sem mexer no cérebro.
 mat3 cabeca(float w){vec3 c=cos(uGiro*w),s=sin(uGiro*w);return mat3(c.x,0.,-s.x,0.,1.,0.,s.x,0.,c.x)*mat3(1.,0.,0.,0.,c.y,s.y,0.,-s.y,c.y)*mat3(c.z,s.z,0.,-s.z,c.z,0.,0.,0.,1.);}
 mat3 giro(float w){return uCorpo*cabeca(w);}
-vec3 mover(vec3 p,float w){p=cabeca(w)*(p-uPivo)+uPivo;float r=sin(uTempo*1.25);p.y+=r*.010;p.z+=r*.016*(1.-w);return uCorpo*p;}`
+// De perto, o que vem para a frente ao virar cresce demais e o rosto muda de forma. Aqui cada ponto guarda o tamanho que tinha de frente, como em uma lente longa.
+vec3 mover(vec3 p,float w){float z=p.z;p=cabeca(w)*(p-uPivo)+uPivo;p=uCorpo*p;float d=dot(p,uVista);
+p=uVista*d+(p-uVista*d)*mix(1.,(uLonge-d)/(uLonge-z),uLente);float r=sin(uTempo*1.25);p.y+=r*.010;p.z+=r*.016*(1.-w);return p;}`
 
 /** A cena passa pelo tom ACES no fim; isto desfaz a conta para a foto sair com a cor original. */
 const semTom = /* glsl */ `
@@ -281,7 +286,7 @@ function semear(fontes, alvo, total) {
 const num = (v) => v.toFixed(6)
 /** Onde cada ponto cai na foto e quanto a foto manda ali: 1 de frente, 0 com a cabeça virada. */
 const fotoVert = /* glsl */ `
-uniform float uLonge;varying vec2 vFoto;varying float vReta;
+varying vec2 vFoto;varying float vReta;
 vec2 naFoto(vec3 p){float z=p.z/${num(K)}+(${num(origem[2])});vec2 q=(p.xy/${num(K)}+vec2(${num(origem[0])},${num(origem[1])}))/((${num(origem[2])}/z)*(1.-p.z/uLonge));
 return vec2((${num(cx)}+${num(f)}*q.x/-z)/800.,1.-(${num(cy)}-${num(f)}*q.y/-z)/${num(altura)});}
 float virado(float w){vec3 c=(modelMatrix*vec4(mover(vec3(0.,.35,.2),w),1.)).xyz;return degrees(acos(clamp(dot(normalize(mat3(modelMatrix)*giro(w)[2]),normalize(cameraPosition-c)),-1.,1.)));}
@@ -399,7 +404,7 @@ export async function montar(uniforms, celular) {
   const casca = lerCabelo(raios, celular)
   const [frenteBruta, texFoto] = await Promise.all([baixar('/models/eu-frente.bin'), imagem('eu-frente')])
   Object.assign(texFoto, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 })
-  Object.assign(uniforms, { uFoto: { value: texFoto }, uLonge: { value: LONGE[+celular] } })
+  Object.assign(uniforms, { uFoto: { value: texFoto }, uLonge: { value: LONGE[+celular] }, uLente: { value: LENTE } })
   const [fotoPele, fotoCabelo] = [lerFoto(texPele.image, 4), lerFoto(texCabelo.image, 2)]
   const retrato = new THREE.Group()
   const partes = [[corpo, peleVert, peleFrag, true], [casca, mioloVert, mioloFrag, true], [casca, peleVert, cascaFrag, true], [pentear(casca, fotoCabelo, celular ? 5000 : 14000), fioVert, fioFrag, false], [lerFrente(frenteBruta, lerFoto(texFoto.image, frente.passo), celular), frenteVert, frenteFrag, true]]

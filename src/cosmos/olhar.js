@@ -3,18 +3,20 @@ const GRAU = Math.PI / 180
 /** Ajustes de como a cabeça segue o ponteiro. Se o retrato não convencer virado, baixe LADO e ALTO. */
 export const OLHAR = {
   /** Até onde a cabeça vira para a esquerda e para a direita da tela, ombros incluídos. Chega perto do limite sem bater nele. */
-  LADO: [25 * GRAU, 25 * GRAU],
-  ALTO: 13 * GRAU,
+  LADO: [20 * GRAU, 20 * GRAU],
+  ALTO: 8 * GRAU,
+  /** Para baixo vai menos: na foto a cabeça já está um pouco inclinada. */
+  BAIXO: 0.75,
   /** Com movimento reduzido ela ainda responde ao ponteiro, mas pouco. */
   LADO_CALMO: [6 * GRAU, 6 * GRAU],
   ALTO_CALMO: 3 * GRAU,
   /** A que distância à frente do rosto o ponteiro fica, no computador e no celular. Menor: vira mais cedo. */
-  FRENTE: [5, 3],
+  FRENTE: [6.5, 3.6],
   /** Parte do giro que é dos ombros. */
   OMBROS: 0.24,
   OMBROS_ALTO: 0.12,
-  /** Quanto a cabeça tomba para o lado em que vira. */
-  TOMBO: 0.09,
+  /** Na foto a cabeça já está inclinada para a frente; isto põe o giro no eixo dela, para o rosto não entortar ao virar. */
+  TOMBO: -0.08,
   /** Segundos de cada mola: luz, cabeça, volta para o visitante e ombros, que seguem a cabeça. */
   T_LUZ: 0.22,
   T_CABECA: 0.36,
@@ -50,7 +52,8 @@ export function mirar(saida, ponteiro, { lugar: [x, y, escala], frente, inclina,
   const d = OLHAR.FRENTE[+celular]
   const lado = Math.atan2(ponteiro.x * meia * aspecto - rostoX, d) + extra
   saida.x = suave(lado, doLado(lado, calmo ? OLHAR.LADO_CALMO : OLHAR.LADO))
-  saida.y = suave(Math.atan2(ponteiro.y * meia - rostoY, d), calmo ? OLHAR.ALTO_CALMO : OLHAR.ALTO)
+  const alto = Math.atan2(ponteiro.y * meia - rostoY, d)
+  saida.y = suave(alto, (calmo ? OLHAR.ALTO_CALMO : OLHAR.ALTO) * (alto < 0 ? OLHAR.BAIXO : 1))
   return saida
 }
 
