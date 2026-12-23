@@ -1,11 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Cena, Rede } from './cosmos/Cena'
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { preload } from 'react-dom'
 import { LINKS, planetas } from './data/cosmos'
 import { textos } from './data/textos'
 
 const temWebgl = (() => {
   try { return Boolean(document.createElement('canvas').getContext('webgl2')) } catch { return false }
 })()
+/** O 3D pesa bem mais que o texto: vem em um arquivo separado, pedido já na abertura. */
+const pedido = temWebgl && import('./cosmos/Cena').then((m) => ({ default: m.Cena }))
+const Cena = lazy(() => pedido)
+// Os arquivos do retrato vêm junto com o 3D, sem esperar ele abrir para só então pedir.
+if (temWebgl) for (const [arquivo, as] of [['eu.webp', 'image'], ['eu-relevo.bin', 'fetch'], ['cerebro.bin', 'fetch']]) preload(`/models/${arquivo}`, { as, crossOrigin: 'anonymous' })
+/** Navegador que bloqueia o armazenamento dá erro só de tocar em localStorage. */
+const guardado = {
+  ler: () => { try { return localStorage.getItem('lingua') } catch { return null } },
+  gravar: (id) => { try { localStorage.setItem('lingua', id) } catch { /* a escolha vale só nesta visita */ } },
+}
+const TITULO = { pt: 'Guilherme Rebouças | Desenvolvedor e Segurança da Informação', en: 'Guilherme Rebouças | Developer and Information Security' }
+
 const usarMidia = (consulta) => {
   const [vale, setVale] = useState(() => matchMedia(consulta).matches)
   useEffect(() => {
@@ -78,29 +90,43 @@ function Idiomas({ lingua, trocar, rotulo }) {
   )
 }
 
+/** Se o 3D não baixar ou quebrar, o site continua em texto. */
+class Rede extends Component {
+  state = { caiu: false }
+  static getDerivedStateFromError() { return { caiu: true } }
+  componentDidCatch() { this.props.aoCair() }
+  render() { return this.state.caiu ? null : this.props.children }
+}
+
 function SemCena({ t }) {
+  // Se o 3D caiu no meio da leitura, o texto abre no mesmo assunto.
+  useEffect(() => { document.getElementById(lerEndereco().foco)?.scrollIntoView() }, [])
   return (
     <main className="simples">
       <h1>Guilherme Rebouças</h1>
       <p>{t.sem3d}</p>
-      {planetas.map((p) => <section key={p.id}><h2>{t.areas[p.id].titulo}</h2><Conteudo planeta={t.areas[p.id]} /></section>)}
+      {planetas.map((p) => <section key={p.id} id={p.id}><h2>{t.areas[p.id].titulo}</h2><Conteudo planeta={t.areas[p.id]} /></section>)}
     </main>
   )
 }
 
 export default function App() {
   const [{ mapa, foco }, setLugar] = useState(lerEndereco)
-  const [lingua, setLingua] = useState(() => { const salva = localStorage.getItem('lingua'); return textos[salva] ? salva : navigator.language.startsWith('pt') ? 'pt' : 'en' })
+  const [lingua, setLingua] = useState(() => { const salva = guardado.ler(); return textos[salva] ? salva : navigator.language.startsWith('pt') ? 'pt' : 'en' })
   const t = textos[lingua]
   useEffect(() => { document.documentElement.lang = lingua === 'pt' ? 'pt-BR' : 'en' }, [lingua])
-  const trocar = (id) => { localStorage.setItem('lingua', id); setLingua(id) }
+  const trocar = (id) => { guardado.gravar(id); setLingua(id) }
+  useEffect(() => { document.title = foco ? `${t.areas[foco].nome} | Guilherme Rebouças` : TITULO[lingua] }, [t, lingua, foco])
   const [pronto, setPronto] = useState(false)
+  // Em rede lenta o texto não espera o retrato.
+  const [demorou, setDemorou] = useState(false)
+  useEffect(() => { const espera = setTimeout(() => setDemorou(true), 400); return () => clearTimeout(espera) }, [])
   const [caiu, setCaiu] = useState(!temWebgl)
-  const celular = usarMidia('(max-width: 760px), (max-aspect-ratio: 4/5)')
+  const celular = usarMidia('(max-width: 760px) and (min-height: 421px), (max-aspect-ratio: 4/5)')
   const calmo = usarMidia('(prefers-reduced-motion: reduce)')
   const titulo = useRef(null)
   const [viagem, setViagem] = useState(null)
-  const estado = useRef({ mapa: false, foco: null, viagem: false, calmo: false, mouse: { x: 0, y: 0, ativo: false }, giro: { y: 0, preso: false } })
+  const estado = useRef({ mapa: false, foco: null, viagem: false, calmo: false, teclado: false, saiuDe: null, mouse: { x: 0, y: 0, ativo: false }, giro: { y: 0, preso: false } })
   useEffect(() => { Object.assign(estado.current, { mapa, foco, calmo, viagem: Boolean(viagem) }) }, [mapa, foco, calmo, viagem])
   // Voltar ao mapa por qualquer caminho encerra a viagem.
   if (viagem && !foco) setViagem(null)
@@ -114,7 +140,15 @@ export default function App() {
     history.pushState(null, '', destino ? `#${destino}` : location.pathname)
     setLugar(lerEndereco())
   }, [])
-  useEffect(() => { if (foco && !document.activeElement?.closest('.viagem')) titulo.current?.focus({ preventScroll: true }) }, [foco])
+  // A cada mudança de lugar o foco vai para o título novo; na volta de um planeta, com teclado, para o nome dele (em Planeta).
+  const lugar = useRef(foco ? null : { mapa, foco })
+  useEffect(() => {
+    const antes = lugar.current
+    if (antes?.mapa === mapa && antes.foco === foco) return
+    lugar.current = { mapa, foco }
+    estado.current.saiuDe = mapa && !foco && estado.current.teclado ? antes?.foco : null
+    if (!document.activeElement?.closest('.viagem')) titulo.current?.focus({ preventScroll: true })
+  }, [mapa, foco])
 
   useEffect(() => {
     const { mouse, giro } = estado.current
@@ -124,10 +158,11 @@ export default function App() {
       mouse.ativo = true
       if (giro.preso) giro.y += e.movementX * 0.009
     }
-    const segurar = (e) => { if (e.target.closest('canvas')) giro.preso = true }
+    const segurar = (e) => { estado.current.teclado = false; if (e.target.closest('canvas')) giro.preso = true }
     const soltar = () => { giro.preso = false }
     const sair = () => { mouse.ativo = false; giro.preso = false }
     const tecla = (e) => {
+      estado.current.teclado = true
       if (e.key !== 'Escape') return
       const { mapa: m, foco: f } = estado.current
       if (f) ir('mapa')
@@ -154,24 +189,26 @@ export default function App() {
     setViagem({ pausada: true })
   }
 
+  const rolarComTeclado = (e) => { if (/^(Arrow(Up|Down)|Page|Home|End| )/.test(e.key)) parar(e) }
+
   return (
-    <main className={`cosmos ${pronto ? 'pronto' : ''}`}>
-      <div className="cena"><Rede aoCair={aoCair}><Cena nomes={planetas.map((p) => t.areas[p.id].nome)} estado={estado} mapa={mapa} foco={foco} escolher={ir} celular={celular} aoCarregar={aoCarregar} aoCair={aoCair} /></Rede></div>
+    <main className={`cosmos ${pronto ? 'pronto' : ''} ${pronto || demorou ? 'escrito' : ''}`}>
+      <div className="cena"><Rede aoCair={aoCair}><Suspense fallback={null}><Cena nomes={planetas.map((p) => t.areas[p.id].nome)} estado={estado} mapa={mapa} foco={foco} escolher={ir} celular={celular} aoCarregar={aoCarregar} aoCair={aoCair} /></Suspense></Rede></div>
       {!mapa && (
         <section className="abertura">
-          <h1 aria-label="Guilherme Rebouças"><Letras palavra="Guilherme" /> <span><Letras palavra="Rebouças" espera={9} /></span></h1>
+          <h1 ref={titulo} tabIndex={-1} aria-label="Guilherme Rebouças"><Letras palavra="Guilherme" /> <span><Letras palavra="Rebouças" espera={9} /></span></h1>
           <p className="chamada">{t.chamada}</p>
           <p>{t.apoio}</p>
           <button className="entrar" type="button" onClick={() => ir('mapa')}>{t.entrar}</button>
           <a className="falar" href={LINKS.linkedin}>{t.falar}</a>
         </section>
       )}
-      {mapa && !planeta && <h1 className="oculto">{t.mapa}</h1>}
+      {mapa && !planeta && <h1 ref={titulo} tabIndex={-1} className="oculto">{t.mapa}</h1>}
       {mapa && !planeta && <button className="entrar partir" type="button" onClick={partir}>{t.viagem.iniciar}</button>}
       {viagem && planeta && <Viagem t={t.viagem} area={t.areas[planeta.id]} passo={indice + 1} total={planetas.length} pausada={viagem.pausada} pausar={() => setViagem({ pausada: !viagem.pausada })} proximo={seguir} encerrar={() => ir('mapa')} />}
       {mapa && <button className="voltar" type="button" onClick={() => ir(planeta ? 'mapa' : '')}>{planeta ? t.voltarMapa : t.voltarInicio}</button>}
       {planeta && (
-        <article className={`painel ${viagem ? 'viajando' : ''}`} key={planeta.id} onWheel={parar} onPointerDown={parar} style={{ '--cor': planeta.cores[2] }}>
+        <article className={`painel ${viagem ? 'viajando' : ''}`} key={planeta.id} onWheel={parar} onPointerDown={parar} onKeyDown={rolarComTeclado} style={{ '--cor': planeta.cores[2] }}>
           <h2 ref={titulo} tabIndex={-1}>{t.areas[planeta.id].titulo}</h2>
           <Conteudo planeta={t.areas[planeta.id]} />
           <nav aria-label={t.outros}>

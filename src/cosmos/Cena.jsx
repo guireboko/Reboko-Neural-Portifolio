@@ -1,6 +1,6 @@
-import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Html } from '@react-three/drei'
+import { Html, PerformanceMonitor } from '@react-three/drei'
 import * as THREE from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
@@ -56,12 +56,12 @@ function Nebulosa({ celular, uniforms }) {
     return () => alvo.dispose()
   }, [gl, alvo])
   // Atrás do retrato o céu fica escuro; dentro da mente ele acende.
-  useFrame((_, dt) => {
-    esfera.current.rotation.y += dt * 0.006
+  useFrame(() => {
+    esfera.current.rotation.y = Math.PI * 0.72 + uniforms.uTempo.value * 0.006
     esfera.current.material.color.setScalar(0.3 + 0.7 * uniforms.uPensar.value)
   })
   return (
-    <mesh ref={esfera} rotation={[0.15, Math.PI * 0.72, 0]} renderOrder={-2}>
+    <mesh ref={esfera} rotation={[0.15, 0, 0]} renderOrder={-2}>
       <sphereGeometry args={[60, 48, 32]} />
       <meshBasicMaterial map={alvo.texture} side={THREE.BackSide} depthWrite={false} />
     </mesh>
@@ -188,7 +188,13 @@ function Planeta({ dados, nome, indice, estado, escolhido, visivel, escolher, ce
     const volta = (1 - Math.min(1, s)) * 2.4
     g.scale.setScalar(Math.max(s, 0.0001))
     g.visible = s > 0.01
-    if (rotulo.current) rotulo.current.style.visibility = s > 0.7 ? 'visible' : 'hidden'
+    if (rotulo.current) {
+      rotulo.current.style.visibility = s > 0.7 ? 'visible' : 'hidden'
+      if (s > 0.7 && estado.current.saiuDe === dados.id) {
+        estado.current.saiuDe = null
+        rotulo.current.focus({ preventScroll: true })
+      }
+    }
     const quieto = foco === dados.id ? 0 : 1
     g.position.set((lugar[0] * Math.cos(volta) - lugar[1] * Math.sin(volta)) * s, (lugar[1] * Math.cos(volta) + lugar[0] * Math.sin(volta)) * s + Math.sin(t * 0.6 + indice * 1.7) * 0.07 * quieto, lugar[2])
   })
@@ -273,7 +279,7 @@ function Voo({ estado, uniforms, celular }) {
 }
 
 function Brilho({ celular }) {
-  const { gl, scene, camera, size } = useThree()
+  const { gl, scene, camera, size, viewport } = useThree()
   const composto = useMemo(() => {
     const c = new EffectComposer(gl, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: celular ? 2 : 4 }))
     c.addPass(new RenderPass(scene, camera))
@@ -282,23 +288,19 @@ function Brilho({ celular }) {
     return c
   }, [gl, scene, camera, celular])
   useEffect(() => {
-    composto.setPixelRatio(gl.getPixelRatio())
+    composto.setPixelRatio(viewport.dpr)
     composto.setSize(size.width, size.height)
-  }, [composto, gl, size])
+  }, [composto, viewport.dpr, size])
   useEffect(() => () => composto.dispose(), [composto])
   useFrame(() => composto.render(), 1)
   return null
 }
 
-export class Rede extends Component {
-  state = { caiu: false }
-  static getDerivedStateFromError() { return { caiu: true } }
-  componentDidCatch() { this.props.aoCair() }
-  render() { return this.state.caiu ? null : this.props.children }
-}
-
 export function Cena({ estado, nomes, mapa, foco, escolher, celular, aoCarregar, aoCair }) {
   const [partes, setPartes] = useState(null)
+  // Se a placa de vídeo não acompanha, a imagem perde nitidez em dois degraus antes de travar.
+  const [degrau, setDegrau] = useState(0)
+  const nitidez = celular ? 1.5 : 1.75
   const uniforms = useMemo(() => ({
     uTempo: { value: 0 }, uSumir: { value: 0 }, uVazio: { value: 1 }, uPensar: { value: 0 }, uWarp: { value: 0 },
     uTamanho: { value: 10 }, uEscala: { value: 1 }, uFormar: { value: 0 }, uGiro: { value: new THREE.Vector2() }, uLuz: { value: new THREE.Vector3(0, 0, 1) },
@@ -309,8 +311,8 @@ export function Cena({ estado, nomes, mapa, foco, escolher, celular, aoCarregar,
     return () => { vivo = false }
   }, [uniforms, celular, aoCarregar, aoCair])
   return (
-    <Canvas camera={{ position: [0, 0, 16], fov: 34, near: 0.1, far: 140 }} dpr={celular ? [1, 1.5] : [1, 1.75]} gl={{ antialias: true, powerPreference: 'high-performance' }}
-      onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05 }}>
+    <Canvas camera={{ position: [0, 0, 16], fov: 34, near: 0.1, far: 140 }} dpr={[1, [nitidez, (nitidez + 1) / 2, 1][degrau]]} gl={{ antialias: true, powerPreference: 'high-performance' }}
+      onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; gl.domElement.addEventListener('webglcontextlost', aoCair) }}>
       <Suspense fallback={null}>
         <Nebulosa celular={celular} uniforms={uniforms} />
         <Estrelas quantas={celular ? 1800 : 4200} uniforms={uniforms} />
@@ -319,6 +321,7 @@ export function Cena({ estado, nomes, mapa, foco, escolher, celular, aoCarregar,
         {planetas.map((p, i) => <Planeta key={p.id} dados={p} nome={nomes[i]} indice={i} estado={estado} escolhido={foco === p.id} visivel={mapa && !foco} escolher={escolher} celular={celular} tempo={uniforms.uTempo} abrir={uniforms.uPensar} />)}
         <Voo estado={estado} uniforms={uniforms} celular={celular} />
         <Brilho celular={celular} />
+        {partes && degrau < 2 && <PerformanceMonitor bounds={() => [35, Infinity]} onDecline={() => setDegrau((d) => d + 1)} />}
       </Suspense>
     </Canvas>
   )
