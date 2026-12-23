@@ -15,16 +15,26 @@ const ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
 const SUBIU = { esq: [[0, 0], [1254, 0]], dir: [[0, 0], [130, 0], [430, -1], [570, -1], [645, -2], [765, -3], [920, -5], [1060, -9], [1254, -9]] }
 const entre = (t, x) => { const i = Math.max(1, t.findIndex(([a]) => a >= x)); const [[a, b], [c, d]] = [t[i - 1], t[i]]; return b + ((d - b) * (x - a)) / (c - a) }
 const f32 = (n) => new Float32Array(readFileSync(n).buffer.slice(0))
+/** Onde um ponto em repouso cai na foto de frente, em pixels dela. O mesmo que naFoto, em retrato.js. */
+const naFoto = (x, y, z) => {
+  const zc = z / K + m.origem[2], abre = (m.origem[2] / zc) * (1 - z / LONGE)
+  return [m.cx + (m.f * (x / K + m.origem[0])) / abre / -zc, m.cy - (m.f * (y / K + m.origem[1])) / abre / -zc]
+}
 /** Borda macia da foto original: embaixo e nos lados ela some. */
 const borda = (x, y, z) => {
-  const zc = z / K + m.origem[2], abre = (m.origem[2] / zc) * (1 - z / LONGE)
-  const u = m.cx + (m.f * (x / K + m.origem[0])) / abre / -zc, v = m.cy - (m.f * (y / K + m.origem[1])) / abre / -zc
+  const [u, v] = naFoto(x, y, z)
   return ss(0, 0.13, 1 - v / m.altura) * ss(0, 40, u) * ss(0, 40, 800 - u)
 }
 /** Caixa deslizante nos dois sentidos. */
 function borrar(a, r) {
   const b = new Float32Array(G)
   for (const [p, l] of [[1, G], [G, 1]]) for (let j = 0; j < G; j++) { let s = 0; const o = j * l, v = (i) => a[o + Math.max(0, Math.min(G - 1, i)) * p]; for (let i = -r; i <= r; i++) s += v(i); for (let i = 0; i < G; i++) { b[i] = s / (2 * r + 1); s += v(i + r + 1) - v(i - r) } for (let i = 0; i < G; i++) a[o + i * p] = b[i] }
+}
+/** A foto de frente do site: é dela que saem a cor e o meio do rosto. */
+const frente = await sharp(`${SITE}/public/models/eu-frente.webp`).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+const daFoto = (u, v) => {
+  const { width: W, height: H } = frente.info, x = Math.max(0, Math.min(W - 1.01, (u * W) / 800 - 0.5)), y = Math.max(0, Math.min(H - 1.01, (v * H) / m.altura - 0.5)), a = x | 0, b = y | 0, s = x - a, t = y - b, o = (b * W + a) * 4, d = frente.data
+  return [0, 1, 2, 3].map((e) => (d[o + e] * (1 - s) + d[o + 4 + e] * s) * (1 - t) + (d[o + W * 4 + e] * (1 - s) + d[o + W * 4 + 4 + e] * s) * t)
 }
 m.vistas = {}
 for (const lado of ['esq', 'dir']) {
@@ -91,18 +101,59 @@ for (const lado of ['esq', 'dir']) {
     const d = Math.hypot(...c.map((v, e) => v - g[e]))
     // Longe do contorno é tudo dentro; longe para fora é tudo fundo.
     const cheio = miolo[i] < 0 ? 1e9 : Math.hypot(...g.map((f, e) => cor[miolo[i] * 3 + e] - f))
-    const a = D[i] > 26 ? 0 : M[i] === 0 ? 1 : ss(0.1, 0.95, d / Math.max(40, cheio))
+    const a = D[i] > 26 ? 0 : M[i] === 0 ? 1 : ss(0.1 + 0.2 * (1 - cab0[i]), 0.95, d / Math.max(40, cheio))
     // Embaixo, camisa e pescoço ficam por conta da malha; o queixo vai inteiro.
     const cab = ss(0.5, 0.9, cab0[i])
     al[i] = a * (cab * ss(0.15, 0.4, some) + (1 - cab) * ss(0.55, 0.9, some))
     // A camisa é a da malha; daqui só vem a faixa que encosta no rosto.
-    al[i] *= 1 - ss(95, 55, cor[i * 3]) * (1 - cab) * ss(16, 44, C[i])
+    al[i] *= 1 - ss(95, 55, cor[(miolo[i] < 0 ? i : miolo[i]) * 3]) * (1 - cab) * ss(16, 44, C[i])
     for (let e = 0; e < 3; e++) img[i * 4 + e] = Math.max(0, Math.min(255, a > 0.05 ? (c[e] - (1 - a) * g[e]) / a : c[e]))
     // Na beirada da camisa vale a cor de dentro: o fundo claro deixava um fio nela.
-    if (M[i] > 0 && miolo[i] >= 0 && cab0[i] < 0.4 && C[i] > 24) for (let e = 0; e < 3; e++) img[i * 4 + e] = cor[miolo[i] * 3 + e]
+    if (M[i] > 0 && miolo[i] >= 0 && cab0[i] < 0.4 && C[i] > 24 && cor[miolo[i] * 3] < 95) for (let e = 0; e < 3; e++) img[i * 4 + e] = cor[miolo[i] * 3 + e]
     img[i * 4 + 3] = 255 * al[i]
   }
   function dentro(i) { const x = i % G, y = (i / G) | 0; for (const r of [9]) for (let k = 0; k < 12; k++) { const X = Math.round(x + r * Math.cos(k * 0.5236)), Y = Math.round(y + r * Math.sin(k * 0.5236)); if (X < 0 || Y < 0 || X >= G || Y >= G || A[de(Y * G + X) * 4 + 3] < 0.5) return 0 } return 1 }
+  // A cor é a da foto de frente. No meio do rosto entra a própria foto; onde ela não alcança (orelha, têmpora, borda do maxilar)
+  // fica a imagem gerada, com a cor local igualada à da foto.
+  {
+    const foto = new Float32Array(n * 3), meio = new Float32Array(n), vale = new Float32Array(n)
+    for (let i = 0; i < n; i++) {
+      if (al[i] < 0.02) continue
+      const p = volta(noPixel(i % G, (i / G) | 0, zp[i]), wp[i]), [u, v] = naFoto(...p), c = daFoto(u, v), nz = B[fonte[i] * 4 + 2], dentroDela = ss(225, 252, c[3])
+      for (let e = 0; e < 3; e++) foto[i * 3 + e] = c[e]
+      const cabeca = ss(0.85, 0.98, cab0[i])
+      // Embaixo do queixo a foto vale até a beirada: é onde está a linha da barba.
+      const queixo = ss(-0.25, -0.5, B[fonte[i] * 4 + 1]) * ss(0.45, 0.3, Math.abs(p[0] - NUCA[0])) * ss(-0.35, -0.5, p[1])
+      // Olhos, nariz e boca são sempre os da foto, inteiros. As orelhas e o cabelo em volta delas são sempre os da imagem gerada.
+      const centro = ss(0.62, 0.5, Math.abs(p[0] - NUCA[0])) * ss(-0.75, -0.6, p[1]) * ss(0.65, 0.5, p[1]) * ss(0.7, 0.85, p[2]), orelha = 1 - ss(0.7, 0.8, Math.abs(p[0] - NUCA[0])) * ss(0.85, 0.7, p[2])
+      meio[i] = cabeca * dentroDela * Math.max(ss(0.5, 0.72, nz), queixo * ss(0.02, 0.15, nz), centro) * orelha * ss(0, 6, 8 - D[i])
+      vale[i] = ss(250, 255, c[3]) * ss(0.5, 0.75, nz) * Math.max(cabeca, ss(50, 80, C[i])) * (D[i] < 1 ? 1 : 0)
+    }
+    // Fio de cabelo sobre pele, ou o contrário, não serve para comparar cor.
+    for (let i = 0; i < n; i++) if (vale[i] > 0) vale[i] *= ss(0.45, 0.2, Math.abs(Math.log((foto[i * 3 + 1] + 12) / (img[i * 4 + 1] + 12))))
+    // Some para dentro, nunca para fora: a foto não chega onde não vale.
+    const cheio = meio.slice(); borrar(meio, 14); borrar(meio, 14)
+    for (let i = 0; i < n; i++) meio[i] = Math.min(cheio[i], ss(0.45, 0.95, meio[i]))
+    const razao = new Float32Array(n * 3), soma = new Float32Array(n)
+    for (const [r, forca] of [[36, 1], [130, 0.02]]) {
+      const w = vale.slice(); borrar(w, r); borrar(w, r)
+      for (let i = 0; i < n; i++) soma[i] += w[i] * forca
+      for (let e = 0; e < 3; e++) {
+        const [a, b] = [new Float32Array(n), new Float32Array(n)]
+        for (let i = 0; i < n; i++) { a[i] = vale[i] * (foto[i * 3 + e] + 4); b[i] = vale[i] * (img[i * 4 + e] + 4) }
+        for (const q of [a, b]) { borrar(q, r); borrar(q, r) }
+        for (let i = 0; i < n; i++) if (w[i] > 1e-6) razao[i * 3 + e] += w[i] * forca * Math.log(Math.max(0.82, Math.min(1.22, a[i] / b[i])))
+      }
+    }
+    const antes = [0, 0, 0]; let quantos = 0
+    for (let i = 0; i < n; i++) {
+      if (al[i] < 0.02) continue
+      if (vale[i] > 0.9) { quantos++; for (let e = 0; e < 3; e++) antes[e] += img[i * 4 + e] - foto[i * 3 + e] }
+      for (let e = 0; e < 3; e++) { const g = (img[i * 4 + e] + 4) * Math.exp(razao[i * 3 + e] / Math.max(soma[i], 1e-9)) - 4; img[i * 4 + e] = Math.max(0, Math.min(255, g * (1 - meio[i]) + foto[i * 3 + e] * meio[i])) }
+    }
+    console.log(lado, 'cor gerada menos foto, antes', antes.map((v) => (v / quantos).toFixed(1)).join(' '))
+    await sharp(Buffer.from(meio.map((v) => v * 255)), { raw: { width: G, height: G, channels: 1 } }).png().toFile(`${ROSTO}/vistas/meio-${lado}.png`)
+  }
   // cor por baixo da transparência
   { const q = Int32Array.from(al, (a, i) => (a > 0.5 ? i : -1)), d = Float32Array.from(q, (v) => (v < 0 ? 1e9 : 0)), t = (i, j) => { if (q[j] >= 0 && d[j] + 1 < d[i]) { d[i] = d[j] + 1; q[i] = q[j] } }; for (let i = G; i < n; i++) { t(i, i - 1); t(i, i - G) } for (let i = n - G - 1; i >= 0; i--) { t(i, i + 1); t(i, i + G) } for (let i = 0; i < n; i++) if (al[i] < 0.15 && d[i] < 40) for (let e = 0; e < 3; e++) img[i * 4 + e] = img[q[i] * 4 + e] }
   // recorte na grade

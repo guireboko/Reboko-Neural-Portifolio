@@ -74,7 +74,7 @@ function Eu({ partes, uniforms, estado, celular }) {
     uniforms.uPisca.value = piscar(pisca.current, dt, inteiro > 0.999 && !mapa)
     const luzX = mola(m.luzX, fracao(alvo.x), OLHAR.T_LUZ, dt)
     const luzY = mola(m.luzY, alvo.y / OLHAR.ALTO, OLHAR.T_LUZ, dt)
-    uniforms.uLuz.value.set(luzX * 1.6, luzY * 1.2 + 0.3, 1.1)
+    uniforms.uLuz.value.set(luzX * 0.3, luzY * 0.2 + 0.3, 1.1)
     if (!mapa && !calmo) {
       const vivo = 0.35 + 0.65 * THREE.MathUtils.smoothstep(agora - mouse.mexeu, 1500, 5000)
       alvo.x += vivo * OLHAR.VIVO_LADO * (Math.sin(t * 0.42) * 0.75 + Math.sin(t * 0.97) * 0.25)

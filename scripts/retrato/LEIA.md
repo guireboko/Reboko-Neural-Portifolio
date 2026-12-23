@@ -13,4 +13,4 @@ node recorte.mjs && node pele.mjs && node cabelo.mjs && node textura.mjs && node
 4. `textura`: pinta pele, olhos e camisa e grava as malhas.
 5. `frente`: a foto em relevo fino, na mesma profundidade da cabeça. É ela que aparece de frente e some entre os ângulos de `FOTO_ATE`, em `src/eu/retrato.js`.
 6. `piscada`: roda à parte. Recorta as pálpebras de uma versão da foto com os olhos fechados, feita em um gerador de imagens, e grava `eu-piscada.webp`.
-7. `vistas`: roda à parte. Pega o modelo virado 13° para cada lado, refeito em um gerador de imagens, prende cada pixel ao ponto do modelo naquela pose e grava `eu-esq` e `eu-dir`. Elas entram por cima entre os ângulos de `VISTA`, em `src/eu/retrato.js`.
+7. `vistas`: roda à parte. Pega o modelo virado 13° para cada lado, refeito em um gerador de imagens, prende cada pixel ao ponto do modelo naquela pose e grava `eu-esq` e `eu-dir`. Elas entram por cima entre os ângulos de `VISTA`, em `src/eu/retrato.js`. Olhos, nariz, boca e queixo continuam sendo os da foto de frente; da imagem gerada só vêm orelhas, têmporas, borda do maxilar e pescoço, com a cor igualada à da foto.

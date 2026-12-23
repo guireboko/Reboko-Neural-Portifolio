@@ -337,19 +337,23 @@ float vista(float l){return clamp((l-${num(VISTA[0])})/${num(VISTA[1] - VISTA[0]
 /** O estúdio fica preso à direção da câmera, para o retrato em repouso ter exatamente a luz da foto. */
 mat3 estudio(){vec3 d=normalize(cameraPosition-modelMatrix[3].xyz);float a=atan(d.x,d.z),c=cos(a),s=sin(a);return mat3(c,0.,s,0.,1.,0.,-s,0.,c);}
 vec4 pousar(vec3 p,float w){vL=p;vFica=1.-smoothstep(.55,.9,vista(abs(lado())));vA=normal;mat3 m=mat3(modelMatrix)/length(modelMatrix[0].xyz);vCena=estudio();vGiro=m*giro(w);vec4 q=modelMatrix*vec4(mover(p,w),1.);vM=cameraPosition-q.xyz;return q;}`
+/** Quanto da luz muda quando a cabeça vira. Pouco: a cor do rosto tem que ser a mesma para onde quer que ele olhe. */
+const RELUZ = 0.25
 const luzFrag = /* glsl */ `
 uniform float uSumir,uForca;uniform vec3 uLuz,uEsquerda,uDireita;varying mat3 vGiro,vCena;varying vec3 vL,vA,vM;varying float vFica;
+/** Luz de contorno. A vista de lado não usa: a borda dela já é a da imagem. */
+float contorno=1.;
 const vec3 CHAVE=vec3(-.56,.38,.74);
 float difusa(vec3 n){return .42+.9*pow(clamp(dot(n,CHAVE)*.62+.38,0.,1.),1.4);}
 float brilho(vec3 n,vec3 v,float p){return pow(max(dot(n,normalize(CHAVE+v)),0.),p);}
 vec3 acender(vec3 c,vec3 n0,float dureza,float forca){
   // A luz da foto já está na cor. Aqui entra só a diferença entre a pose da foto e a pose de agora.
   vec3 n=normalize(vCena*(vGiro*n0)),v=normalize(vCena*vM),z=vec3(0.,0.,1.);
-  c*=clamp(difusa(n)/difusa(n0),.35,1.75);
+  n=normalize(mix(n0,n,${num(RELUZ)}));c*=clamp(difusa(n)/difusa(n0),.35,1.75);
   c+=vec3(1.,.93,.86)*max(brilho(n,v,dureza)-brilho(n0,z,dureza),-.25*c.g)*forca*smoothstep(.02,.35,c.r);
   float ponta=max(dot(n,normalize(uLuz)),0.);c*=.9+.2*ponta*ponta;
   float rim=pow(1.-clamp(dot(n,v),0.,1.),2.4);
-  return c+(uEsquerda*smoothstep(.1,-.9,n.x)+uDireita*smoothstep(.2,1.,n.x)*.35)*rim*uForca*smoothstep(.01,.3,c.r);}
+  return c+(uEsquerda*smoothstep(.1,-.9,n.x)+uDireita*smoothstep(.2,1.,n.x)*.35)*rim*contorno*uForca*smoothstep(.01,.3,c.r);}
 float queimar(){float o=onda(vL)-uSumir*1.12+.02;if(uSumir>.001&&o<0.)discard;return o;}
 /** Quando a vista de lado cobre tudo, o que está embaixo dela some: assim nada sobra para fora do contorno. */
 vec4 fechar(vec3 c,float a,float o){a*=vFica;if(a<.004)discard;c=semTom(c);if(uSumir>.001)c+=vec3(1.5,.62,.3)*(1.-smoothstep(0.,.05,o))*1.4;return vec4(c,a);}
@@ -381,18 +385,15 @@ const frenteFrag = comum + semTom + luzFrag + fotoFrag + palpebras(altura) + /* 
 varying float vB;
 void main(){vec4 t=texture2D(uFoto,vFoto);float a=t.a*vB*vReta*topo();if(a<.004)discard;float o=queimar();
 gl_FragColor=fechar(acender(piscada(t.rgb,vFoto),normalize(vA),26.,.08),a,o);}`
-/** A vista de lado já tem a luz da pose em que foi feita: aqui entra só o que mudou dela até agora. */
+/** A vista de lado já sai do forno com a cor e a luz da foto de frente: aqui ela é iluminada igual a ela. */
 const vistaVert = comum + luzVert + fotoVert + /* glsl */ `
 uniform float uLado;attribute float aPeso;varying vec2 vUv;varying float vEntra;
 void main(){vUv=uv;vFoto=naFoto(position);vEntra=smoothstep(0.,.6,vista(sign(uLado)*lado()));
 vec4 q=pousar(position,aPeso);vFica=1.;gl_Position=vEntra>0.?projectionMatrix*viewMatrix*q:vec4(2.,2.,2.,1.);}`
 const vistaFrag = comum + semTom + luzFrag + palpebras(altura) + /* glsl */ `
-uniform sampler2D uVistaFoto;uniform float uLado;varying vec2 vUv,vFoto;varying float vEntra;
-void main(){vec4 t=texture2D(uVistaFoto,vUv);float a=t.a*vEntra;if(a<.004)discard;float o=queimar();
-float g=radians(uLado);vec3 r=normalize(vA),n=normalize(vCena*(vGiro*r)),p=vec3(cos(g)*r.x+sin(g)*r.z,r.y,cos(g)*r.z-sin(g)*r.x);
-float antes=max(dot(p,normalize(vec3(0.,.3,1.1))),0.),agora=max(dot(n,normalize(uLuz)),0.);
-vec3 c=piscada(t.rgb,vFoto)*clamp(difusa(n)/difusa(p),.6,1.5)*(.9+.2*agora*agora)/(.9+.2*antes*antes);
-gl_FragColor=fechar(c,a,o);}`
+uniform sampler2D uVistaFoto;varying vec2 vUv,vFoto;varying float vEntra;
+void main(){vec4 t=texture2D(uVistaFoto,vUv);float a=t.a*vEntra;if(a<.004)discard;float o=queimar();contorno=0.;
+gl_FragColor=fechar(acender(piscada(t.rgb,vFoto),normalize(vA),26.,.08),a,o);}`
 const cascaFrag = comum + semTom + luzFrag + fotoFrag + /* glsl */ `
 uniform sampler2D uCabelo;varying vec2 vUv;varying float vB;
 void main(){
