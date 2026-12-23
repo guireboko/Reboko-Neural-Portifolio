@@ -133,7 +133,7 @@ export default function App() {
 
   // Na volta, o texto da abertura espera a câmera chegar perto do retrato.
   useLayoutEffect(() => {
-    if (!mapa) document.querySelector('.abertura')?.style.setProperty('--espera', `${Math.max(0, (estado.current.voo ?? 0) * 3.9 - 1.1)}s`)
+    if (!mapa) document.querySelector('.abertura')?.style.setProperty('--espera', `${Math.max(0, (estado.current.voo ?? 0) * 3.9 - 1.9)}s`)
   }, [mapa])
 
   useEffect(() => {
