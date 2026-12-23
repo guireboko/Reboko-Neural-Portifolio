@@ -1,6 +1,6 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { preload } from 'react-dom'
-import { LINKS, planetas } from './data/cosmos'
+import { LINKS, regioes } from './data/cosmos'
 import { textos } from './data/textos'
 
 const temWebgl = (() => {
@@ -10,7 +10,7 @@ const temWebgl = (() => {
 const pedido = temWebgl && import('./cosmos/Cena').then((m) => ({ default: m.Cena }))
 const Cena = lazy(() => pedido)
 // Os arquivos do retrato vêm junto com o 3D, sem esperar ele abrir para só então pedir.
-if (temWebgl) for (const [arquivo, as] of [['eu.webp', 'image'], ['eu-relevo.bin', 'fetch'], ['cerebro.bin', 'fetch']]) preload(`/models/${arquivo}`, { as, crossOrigin: 'anonymous' })
+if (temWebgl) for (const [arquivo, as] of [['eu.webp', 'image'], ['eu-relevo.bin', 'fetch'], ['cortex.bin', 'fetch']]) preload(`/models/${arquivo}`, { as, crossOrigin: 'anonymous' })
 /** Navegador que bloqueia o armazenamento dá erro só de tocar em localStorage. */
 const guardado = {
   ler: () => { try { return localStorage.getItem('lingua') } catch { return null } },
@@ -30,7 +30,7 @@ const usarMidia = (consulta) => {
 }
 const lerEndereco = () => {
   const id = location.hash.slice(1).replace(/^sae$/, 'experiencia')
-  return { mapa: id !== '', foco: planetas.some((p) => p.id === id) ? id : null }
+  return { mapa: id !== '', foco: regioes.some((p) => p.id === id) ? id : null }
 }
 
 /** O nome sobe letra por letra; quem usa leitor de tela ouve a palavra inteira. */
@@ -38,18 +38,18 @@ function Letras({ palavra, espera = 0 }) {
   return <b className="letras" aria-hidden="true">{[...palavra].map((l, i) => <i key={i} style={{ '--n': i + espera }}>{l}</i>)}</b>
 }
 
-function Conteudo({ planeta }) {
+function Conteudo({ regiao }) {
   return (
     <>
-      {planeta.texto?.map((t) => <p key={t}>{t}</p>)}
-      {planeta.itens && <dl>{planeta.itens.map((i, n) => <div key={i.nome} style={{ '--i': n }}><dt>{i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.nome}</a> : i.nome}</dt>{i.nota && <dd className="nota">{i.nota}</dd>}<dd>{i.texto}</dd></div>)}</dl>}
-      {planeta.fim && <p className="fim">{planeta.fim}</p>}
-      {planeta.links && <p className="contatos">{planeta.links.map((l) => <a key={l.nome} href={l.href}>{l.nome}</a>)}</p>}
+      {regiao.texto?.map((t) => <p key={t}>{t}</p>)}
+      {regiao.itens && <dl>{regiao.itens.map((i, n) => <div key={i.nome} style={{ '--i': n }}><dt>{i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.nome}</a> : i.nome}</dt>{i.nota && <dd className="nota">{i.nota}</dd>}<dd>{i.texto}</dd></div>)}</dl>}
+      {regiao.fim && <p className="fim">{regiao.fim}</p>}
+      {regiao.links && <p className="contatos">{regiao.links.map((l) => <a key={l.nome} href={l.href}>{l.nome}</a>)}</p>}
     </>
   )
 }
 
-/** Tempo de leitura de cada planeta, em segundos. */
+/** Tempo de leitura de cada região, em segundos. */
 const duracao = ({ texto = [], itens = [], fim = '' }) => {
   const palavras = [...texto, ...itens.flatMap((i) => [i.nome, i.nota ?? '', i.texto]), fim].join(' ').split(/\s+/).length
   return Math.round(Math.min(60, Math.max(9, 5 + palavras / 3.6)))
@@ -105,7 +105,7 @@ function SemCena({ t }) {
     <main className="simples">
       <h1>Guilherme Rebouças</h1>
       <p>{t.sem3d}</p>
-      {planetas.map((p) => <section key={p.id} id={p.id}><h2>{t.areas[p.id].titulo}</h2><Conteudo planeta={t.areas[p.id]} /></section>)}
+      {regioes.map((p) => <section key={p.id} id={p.id}><h2>{t.areas[p.id].titulo}</h2><Conteudo regiao={t.areas[p.id]} /></section>)}
     </main>
   )
 }
@@ -131,6 +131,11 @@ export default function App() {
   // Voltar ao mapa por qualquer caminho encerra a viagem.
   if (viagem && !foco) setViagem(null)
 
+  // Na volta, o texto da abertura espera a câmera chegar perto do retrato.
+  useLayoutEffect(() => {
+    if (!mapa) document.querySelector('.abertura')?.style.setProperty('--espera', `${Math.max(0, (estado.current.voo ?? 0) * 3.9 - 1.1)}s`)
+  }, [mapa])
+
   useEffect(() => {
     const ouvir = () => setLugar(lerEndereco())
     addEventListener('popstate', ouvir)
@@ -140,7 +145,7 @@ export default function App() {
     history.pushState(null, '', destino ? `#${destino}` : location.pathname)
     setLugar(lerEndereco())
   }, [])
-  // A cada mudança de lugar o foco vai para o título novo; na volta de um planeta, com teclado, para o nome dele (em Planeta).
+  // A cada mudança de lugar o foco vai para o título novo; na volta de uma região, com teclado, para o nome dela (em Rotulos).
   const lugar = useRef(foco ? null : { mapa, foco })
   useEffect(() => {
     const antes = lugar.current
@@ -177,12 +182,12 @@ export default function App() {
   const aoCarregar = useCallback(() => setPronto(true), [])
   const aoCair = useCallback(() => setCaiu(true), [])
   if (caiu) return <><Idiomas lingua={lingua} trocar={trocar} rotulo={t.idioma} /><SemCena t={t} /></>
-  const indice = planetas.findIndex((p) => p.id === foco)
-  const planeta = planetas[indice]
-  const vizinho = (n) => planetas[(indice + n + planetas.length) % planetas.length]
+  const indice = regioes.findIndex((p) => p.id === foco)
+  const regiao = regioes[indice]
+  const vizinho = (n) => regioes[(indice + n + regioes.length) % regioes.length]
 
-  const partir = () => { ir(planetas[0].id); setViagem({ pausada: false }) }
-  const seguir = () => ir(planetas[indice + 1]?.id ?? 'mapa')
+  const partir = () => { ir(regioes[0].id); setViagem({ pausada: false }) }
+  const seguir = () => ir(regioes[indice + 1]?.id ?? 'mapa')
   const parar = (e) => {
     if (!viagem) return
     e.currentTarget.dataset.livre = 'sim'
@@ -193,7 +198,7 @@ export default function App() {
 
   return (
     <main className={`cosmos ${pronto ? 'pronto' : ''} ${pronto || demorou ? 'escrito' : ''}`}>
-      <div className="cena"><Rede aoCair={aoCair}><Suspense fallback={null}><Cena nomes={planetas.map((p) => t.areas[p.id].nome)} estado={estado} mapa={mapa} foco={foco} escolher={ir} celular={celular} aoCarregar={aoCarregar} aoCair={aoCair} /></Suspense></Rede></div>
+      <div className="cena"><Rede aoCair={aoCair}><Suspense fallback={null}><Cena areas={t.areas} estado={estado} mapa={mapa} foco={foco} escolher={ir} celular={celular} aoCarregar={aoCarregar} aoCair={aoCair} /></Suspense></Rede></div>
       {!mapa && (
         <section className="abertura">
           <h1 ref={titulo} tabIndex={-1} aria-label="Guilherme Rebouças"><Letras palavra="Guilherme" /> <span><Letras palavra="Rebouças" espera={9} /></span></h1>
@@ -203,14 +208,15 @@ export default function App() {
           <a className="falar" href={LINKS.linkedin}>{t.falar}</a>
         </section>
       )}
-      {mapa && !planeta && <h1 ref={titulo} tabIndex={-1} className="oculto">{t.mapa}</h1>}
-      {mapa && !planeta && <button className="entrar partir" type="button" onClick={partir}>{t.viagem.iniciar}</button>}
-      {viagem && planeta && <Viagem t={t.viagem} area={t.areas[planeta.id]} passo={indice + 1} total={planetas.length} pausada={viagem.pausada} pausar={() => setViagem({ pausada: !viagem.pausada })} proximo={seguir} encerrar={() => ir('mapa')} />}
-      {mapa && <button className="voltar" type="button" onClick={() => ir(planeta ? 'mapa' : '')}>{planeta ? t.voltarMapa : t.voltarInicio}</button>}
-      {planeta && (
-        <article className={`painel ${viagem ? 'viajando' : ''}`} key={planeta.id} onWheel={parar} onPointerDown={parar} onKeyDown={rolarComTeclado} style={{ '--cor': planeta.cores[2] }}>
-          <h2 ref={titulo} tabIndex={-1}>{t.areas[planeta.id].titulo}</h2>
-          <Conteudo planeta={t.areas[planeta.id]} />
+      {mapa && !regiao && <h1 ref={titulo} tabIndex={-1} className="oculto">{t.mapa}</h1>}
+      {mapa && !regiao && <button className="entrar partir" type="button" onClick={partir}>{t.viagem.iniciar}</button>}
+      {viagem && regiao && <Viagem t={t.viagem} area={t.areas[regiao.id]} passo={indice + 1} total={regioes.length} pausada={viagem.pausada} pausar={() => setViagem({ pausada: !viagem.pausada })} proximo={seguir} encerrar={() => ir('mapa')} />}
+      {mapa && <button className="voltar" type="button" onClick={() => ir(regiao ? 'mapa' : '')}>{regiao ? t.voltarMapa : t.voltarInicio}</button>}
+      {regiao && (
+        <article className={`painel ${viagem ? 'viajando' : ''}`} key={regiao.id} onWheel={parar} onPointerDown={parar} onKeyDown={rolarComTeclado} style={{ '--cor': regiao.cor }}>
+          <p className="area">{t.areas[regiao.id].regiao}</p>
+          <h2 ref={titulo} tabIndex={-1}>{t.areas[regiao.id].titulo}</h2>
+          <Conteudo regiao={t.areas[regiao.id]} />
           <nav aria-label={t.outros}>
             <button type="button" onClick={() => ir(vizinho(-1).id)}><span aria-hidden="true">←</span> {t.areas[vizinho(-1).id].nome}</button>
             <button type="button" onClick={() => ir(vizinho(1).id)}>{t.areas[vizinho(1).id].nome} <span aria-hidden="true">→</span></button>

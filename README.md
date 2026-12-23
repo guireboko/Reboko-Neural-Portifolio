@@ -2,14 +2,15 @@
 
 **No ar: <https://reboko-neural-portifolio.vercel.app>**
 
-[![Abertura do site: o nome Guilherme Rebouças ao lado do retrato dele em 3D, sobre um céu de estrelas](public/previa.jpg)](https://reboko-neural-portifolio.vercel.app)
+[![Abertura do site: o nome Guilherme Rebouças ao lado do retrato dele em 3D, em um estúdio de luz suave](public/previa.jpg)](https://reboko-neural-portifolio.vercel.app)
 
-A pessoa entra na minha mente: o retrato se desfaz em pontos, os pontos formam um cérebro e em volta dele aparecem seis planetas, cada um com uma parte do portfólio. Dá para escolher um planeta ou fazer a viagem guiada por todos.
+A pessoa entra na minha mente: a câmera entra pela testa do retrato, passa entre dobras, fibras e neurônios e sai de frente para um cérebro inteiro. Seis regiões dele guardam as partes do portfólio. Dá para escolher uma região ou fazer a viagem guiada, em que um sinal corre de uma para a outra.
 
 ## O que tem aqui
 
 - Retrato em relevo 3D, feito a partir de uma foto.
-- Planetas, nebulosa e anéis desenhados por shaders, sem imagens prontas.
+- Cérebro esculpido por um script próprio, com dobras que se organizam sozinhas, sem modelo pronto.
+- Estúdio, neurônios e fibras feitos em código, sem imagens prontas.
 - Português e inglês.
 - Navegação por teclado e respeito a quem prefere menos movimento.
 - O 3D vem em um arquivo separado do texto. Em placa de vídeo fraca a nitidez diminui sozinha, e sem WebGL o conteúdo inteiro aparece em texto.
@@ -32,11 +33,12 @@ npm run dev
 | Caminho | O que é |
 | --- | --- |
 | `src/App.jsx` | Telas, navegação, viagem guiada e a versão em texto |
-| `src/cosmos/` | Cena 3D: câmera, planetas, estrelas e shaders |
-| `src/eu/` | Retrato e cérebro em pontos |
+| `src/cosmos/` | Cena 3D: câmera, estúdio, travessia, cérebro, nomes das regiões e shaders |
+| `src/eu/` | Retrato em relevo |
 | `src/data/textos.js` | Todos os textos, em português e inglês |
-| `src/data/cosmos.js` | Planetas: cores, tamanhos e posições |
+| `src/data/cosmos.js` | Regiões do cérebro: cores e posições |
 | `src/styles/cosmos.css` | Estilos |
+| `scripts/esculpir-cerebro.mjs` | Gera `public/models/cortex.bin`, o cérebro do site |
 
 ## Licença
 

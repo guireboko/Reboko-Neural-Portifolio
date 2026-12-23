@@ -4,12 +4,16 @@ export const LINKS = {
   email: 'mailto:guilhermereboucas05@gmail.com',
 }
 
-/** Cada área do portfólio é um planeta. `lugar`: [x, y, z] no computador; `celular`: idem, em pé. */
-export const planetas = [
-  { id: 'sobre', tipo: 0, raio: 0.52, cores: ['#0b3a8f', '#2f8f6b', '#e6f1ff'], lugar: [-3.5, 1.45, 0.4], celular: [-0.95, 2.35, 0] },
-  { id: 'experiencia', tipo: 1, raio: 0.68, anel: true, cores: ['#7a2f12', '#f0a04b', '#ffe3b0'], lugar: [3.45, 1.4, 0.2], celular: [1.0, 1.85, 0] },
-  { id: 'socialcred', tipo: 2, raio: 0.56, cores: ['#0c0a26', '#3b2a86', '#ffc46b'], lugar: [4.05, -0.25, 0.6], celular: [0.98, -0.75, 0.9] },
-  { id: 'projetos', tipo: 3, raio: 0.56, cores: ['#1a0f14', '#5a2230', '#ff7a2f'], lugar: [-4.1, -0.2, 0.6], celular: [-0.98, 0.35, 0.9] },
-  { id: 'habilidades', tipo: 4, raio: 0.56, cores: ['#1b0a55', '#8a2be2', '#4de3ff'], lugar: [-2.5, -1.7, 0.9], celular: [-0.95, -1.75, 0.6] },
-  { id: 'contato', tipo: 5, raio: 0.46, cores: ['#1d5f8a', '#7cc4e0', '#e8fbff'], lugar: [2.6, -1.65, 0.9], celular: [0.95, -2.2, 0.6] },
+/**
+ * Cada área do portfólio é uma região do cérebro, visto de frente: x negativo é a esquerda de quem olha
+ * (o hemisfério direito). `ponto` é onde a região fica; `rotulo` é a coluna e a altura do nome no computador
+ * e a linha e a posição no celular.
+ */
+export const regioes = [
+  { id: 'sobre', cor: '#f2b84b', parte: 'direito', ponto: [-0.24, 0.5, 1.45], raio: 0.42, rotulo: { lado: -1, y: -0.02, linha: -1, x: 0 } },
+  { id: 'experiencia', cor: '#8fcfa6', parte: 'direito', ponto: [-1.12, -0.62, 0.95], raio: 0.42, rotulo: { lado: -1, y: 0.27, linha: 1, x: -1 } },
+  { id: 'socialcred', cor: '#f39a8f', parte: 'esquerdo', ponto: [0.42, -0.2, 1.5], raio: 0.36, rotulo: { lado: 1, y: 0.27, linha: 1, x: 0 } },
+  { id: 'projetos', cor: '#ff7d4d', parte: 'direito', ponto: [-0.82, 0.6, 1.2], raio: 0.42, rotulo: { lado: -1, y: -0.31, linha: -1, x: -1 } },
+  { id: 'habilidades', cor: '#83c5e0', parte: 'esquerdo', ponto: [0.64, 1, 0.7], raio: 0.42, rotulo: { lado: 1, y: -0.31, linha: -1, x: 1 } },
+  { id: 'contato', cor: '#e9dfb4', parte: 'esquerdo', ponto: [1.08, 0.02, 1.05], raio: 0.38, rotulo: { lado: 1, y: -0.02, linha: 1, x: 1 } },
 ]

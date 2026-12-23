@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import medidas from './relevo.json'
-import { materiaisCerebro } from './materiais'
 
 /** Centímetros da foto para unidades da cena. */
 const K = 0.125
@@ -86,9 +85,18 @@ function malha({ pos, uv, peso }, foto) {
   return g
 }
 
-/** Cada ponto nasce em um lugar da foto, com a cor dela, e já sabe seu lugar no cérebro. */
-function semear({ pos, peso }, foto, cerebro, total) {
-  const alvo = cerebro.attributes.position
+/** Para onde a poeira do retrato vai: flutua dentro da passagem, atrás da testa. */
+function passagem(quantos) {
+  const p = new Float32Array(quantos * 3)
+  for (let i = 0; i < quantos; i++) {
+    const [a, r, z] = [Math.random() * Math.PI * 2, 0.5 + Math.random() * 1.6, 1 + Math.random() * 7]
+    p.set([Math.cos(a) * r, 0.72 + Math.sin(a) * r, -z], i * 3)
+  }
+  return new THREE.BufferAttribute(p, 3)
+}
+
+/** Cada ponto nasce em um lugar da foto, com a cor dela, e já sabe seu lugar na passagem. */
+function semear({ pos, peso }, foto, alvo, total) {
   const [p, cor, w, destino] = [new Float32Array(total * 3), new Uint8Array(total * 3), new Float32Array(total), new Float32Array(total * 3)]
   for (let i = 0; i < total;) {
     const [u, v] = [Math.random() * (largura - 1.01), Math.random() * (altura - 1.01)]
@@ -154,10 +162,10 @@ void main(){
   p+=r*meio*3.2+normalize(p+.001)*meio*(.25+aSorte*1.5);
   p.z+=(1.-c)*smoothstep(0.,.06,uSumir*1.12-o)*.05*aSorte;
   vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;
-  vec3 frio=mix(vec3(.12,.5,1.),vec3(1.,.16,.6),smoothstep(-1.2,1.2,aCerebro.z+aCerebro.y*.5));
+  vec3 frio=mix(vec3(1.,.55,.24),vec3(.55,.62,.42),step(.7,fract(aSorte*13.)));
   vec3 foto=semTom(pow(aCor,vec3(2.2)))+.012;
   vCor=mix(foto,frio*.75,smoothstep(.25,.85,c))+vec3(1.,.5,.25)*meio*pow(aSorte,6.)*1.2;
-  float vive=step(o,uSumir*1.12)*mix(1.,step(.985,aSorte),smoothstep(.86,1.,uPensar))*smoothstep(0.,.12,uFormar);
+  float vive=step(o,uSumir*1.12)*step(smoothstep(.4,.62,uPensar),aSorte*.999)*smoothstep(0.,.12,uFormar);
   vF=mix(.35+.65*q,1.,c);
   gl_PointSize=min(uTamanho*mix(1.9,.45+aSorte*.6,max(smoothstep(0.,.4,c),1.-q))/-v.z,3.+aSorte*2.5)*uEscala;
   vF*=smoothstep(.15,1.,-v.z);
@@ -167,7 +175,7 @@ const pontosFrag = /* glsl */ `varying vec3 vCor;varying float vF;
 void main(){vec2 q=gl_PointCoord-.5;if(dot(q,q)>.25)discard;gl_FragColor=vec4(vCor*vF,1.);}`
 
 export async function montar(uniforms, celular) {
-  const [relevoBruto, bruto, textura] = await Promise.all([baixar('/models/eu-relevo.bin'), baixar('/models/cerebro.bin'), new THREE.TextureLoader().loadAsync('/models/eu.webp')])
+  const [relevoBruto, textura] = await Promise.all([baixar('/models/eu-relevo.bin'), new THREE.TextureLoader().loadAsync('/models/eu.webp')])
   Object.assign(textura, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 })
   Object.assign(uniforms, { uFoto: { value: textura }, uPivo: { value: new THREE.Vector3(...pivo.map((v, i) => (v - origem[i]) * K)) } })
   const foto = lerFoto(textura.image)
@@ -175,15 +183,7 @@ export async function montar(uniforms, celular) {
   const retrato = new THREE.Mesh(malha(relevo, foto), new THREE.ShaderMaterial({ uniforms, vertexShader: retratoVert, fragmentShader: retratoFrag, transparent: true }))
   retrato.renderOrder = 1
 
-  const [quantos, ligacoes] = new Uint32Array(bruto, 0, 2)
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(new Int16Array(bruto, 8, quantos * 3), (v) => (v / 32767) * 1.75), 3))
-  const rede = g.clone().setIndex(new THREE.BufferAttribute(new Uint16Array(bruto.slice(8 + quantos * 6)), 1))
-  if (rede.index.count !== ligacoes) throw new Error('cérebro incompleto')
-  const { pontos, linhas } = materiaisCerebro(uniforms)
-  const cerebro = new THREE.Group()
-  cerebro.add(new THREE.LineSegments(rede, linhas), new THREE.Points(g, pontos))
-  const poeira = new THREE.Points(semear(relevo, foto, g, celular ? 22000 : 60000), new THREE.ShaderMaterial({ uniforms, vertexShader: pontosVert, fragmentShader: pontosFrag }))
+  const poeira = new THREE.Points(semear(relevo, foto, passagem(8000), celular ? 22000 : 60000), new THREE.ShaderMaterial({ uniforms, vertexShader: pontosVert, fragmentShader: pontosFrag }))
   poeira.frustumCulled = false
-  return { retrato, cerebro, poeira }
+  return { retrato, poeira }
 }
