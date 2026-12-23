@@ -98,7 +98,7 @@ function arredondar({ pos, uv, normal, peso, borda, indice }) {
   }
   for (let i = 0; i < indices; i += 3) {
     const [a, b, c] = [indice[i], indice[i + 1], indice[i + 2]]
-    if (i >= medidas.pele) { I.push(a, b, c); continue }
+    if (i < medidas.tronco) { I.push(a, b, c); continue }
     const [ab, bc, ca] = [meio(a, b), meio(b, c), meio(c, a)]
     I.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca)
   }
@@ -329,7 +329,7 @@ void main(){vUv=uv;vB=aBorda;vFoto=naFoto(position);vReta=reta();gl_Position=pro
 const peleFrag = comum + semTom + luzFrag + fotoFrag + /* glsl */ `
 uniform sampler2D uPele;varying vec2 vUv;varying float vB;
 void main(){
-  vec4 t=texture2D(uPele,vUv);float a=t.a*vB*recorte();if(a<.012)discard;float o=queimar();
+  vec4 t=texture2D(uPele,vUv);float a=t.a*vB;if(vUv.y>.25)a*=recorte();if(a<.012)discard;float o=queimar();
   vec3 n=relevo(uPele,vUv,normalize(vA),.006);
   gl_FragColor=fechar(acender(t.rgb,n,26.,.16*step(vUv.x,.75)*step(.25,vUv.y)),a,o);}`
 const frenteVert = comum + luzVert + fotoVert + /* glsl */ `

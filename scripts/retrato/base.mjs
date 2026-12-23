@@ -48,3 +48,11 @@ export const cubica = (img, n, x, y, e, w = W, h = H) => {
   for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += img[(cl(iy + j - 1, 0, h - 1) * w + cl(ix + i - 1, 0, w - 1)) * n + e] * a[i] * b[j]
   return s
 }
+// ---- linhas traçadas sobre a foto (em pixels dela, sem o TOPO)
+/** Borda de baixo do maxilar: o fio da barba. Acima é cabeça, abaixo é pescoço. */
+export const QUEIXO = [[216, 566], [232, 590], [250, 616], [270, 643], [288, 666], [305, 689], [322, 705], [340, 715], [360, 719], [385, 719], [402, 716], [420, 708], [437, 697], [452, 685], [465, 672], [480, 656], [497, 637], [511, 622], [520, 614]]
+/** Lados do pescoço: a gola, onde ela aparece, e daí para cima o pescoço que o maxilar esconde. */
+export const ESQ = [[230, 470], [222, 530], [215, 572], [213, 600], [211, 640], [212, 680], [216, 710], [221, 735], [230, 755], [241, 775], [255, 800]]
+export const DIR = [[506, 470], [502, 560], [500, 612], [499, 650], [494, 680], [489, 720], [487, 760], [487, 800]]
+export const emX = (p, x) => { if (x <= p[0][0]) return p[0][1]; for (let i = 1; i < p.length; i++) if (x <= p[i][0]) return mix(p[i - 1][1], p[i][1], (x - p[i - 1][0]) / (p[i][0] - p[i - 1][0])); return p.at(-1)[1] }
+export const emY = (p, y) => { y -= TOPO; if (y <= p[0][1]) return p[0][0]; for (let i = 1; i < p.length; i++) if (y <= p[i][1]) return mix(p[i - 1][0], p[i][0], (y - p[i - 1][1]) / (p[i][1] - p[i - 1][1])); return p.at(-1)[0] }

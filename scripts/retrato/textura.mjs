@@ -2,13 +2,21 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
-import { sharp, TEMP, cl, ss, mix, TOPO, W, H, F, M, cam, proj, desproj, dist, borrar, cubica, triangulo } from './base.mjs'
+import { sharp, TEMP, cl, ss, mix, TOPO, W, H, F, M, cam, proj, desproj, dist, borrar, cubica, triangulo, QUEIXO, ESQ, DIR, emX, emY } from './base.mjs'
 const f32 = (n) => new Float32Array(readFileSync(`${TEMP}/${n}.bin`).buffer.slice(0))
 const al = f32('al'), cor = f32('cor'), ha = f32('ha'), { pts, fs } = JSON.parse(readFileSync(`${TEMP}/pele.json`)), cab = JSON.parse(readFileSync(`${TEMP}/cabelo.json`))
+const cortes = [
+  [[-9, -1], [-3, -1], [-1, -.4], [1, -.6], [2, -1], [3, -1.5], [5, -2.4], [6, -2.8], [7, -3.7], [7.7, -6.1], [8.7, -7.3], [9.5, -8], [10.5, -9.3], [13, -11]],
+  [[-9, -1], [-3, -1], [-1, -.6], [1, -1.1], [3, -2.2], [5, -3.6], [6, -4.45], [7, -5.6], [8.7, -7.3], [9.5, -8], [10.5, -9.3], [13, -11]],
+]
+/** Altura acima da borda do maxilar, em cm: por baixo dela a malha sai e quem aparece é o pescoço do tronco. */
+const acima = (p) => (p[6] > .7 && (p[4] > -1.5 || Math.abs(p[3]) > 6.2) ? 9 : p[4] - emX(cortes[+(p[3] > 0)], p[5]))
+for (let i = fs.length - 1; i >= 0; i--) if (fs[i].v.every((v) => acima(pts[v]) < -.9)) fs.splice(i, 1)
 const N = pts.length, T = 2048, FACE = 1536, COSTAS = 512
-const linha = (p, y) => { y -= TOPO; if (y <= p[0][1]) return p[0][0]; for (let i = 1; i < p.length; i++) if (y <= p[i][1]) return mix(p[i - 1][0], p[i][0], (y - p[i - 1][1]) / (p[i][1] - p[i - 1][1])); return p.at(-1)[0] }
-const PE = [[217, 565], [213, 600], [211, 640], [212, 680], [216, 710], [221, 735], [230, 755], [241, 775], [255, 800]], PD = [[529, 606], [515, 622], [503, 635], [499, 650], [494, 680], [489, 720], [487, 760], [487, 800]]
-const camisa = (x, y) => (y > TOPO + 555 && x < linha(PE, y) - 1) || (y > TOPO + 606 && x > linha(PD, y) + 1)
+const camisa = (x, y) => (y > TOPO + 566 && x < emY(ESQ, y) - 1) || (y > TOPO + 612 && x > emY(DIR, y) + 1)
+// ---- cabeça e pescoço separados pelo fio da barba
+const naCabeca = (x, y) => y - TOPO < (x < 226 ? 580 - (226 - x) * 2 : x > 520 ? 616 - (x - 520) * 1.5 : emX(QUEIXO, x))
+const dDentro = dist((i) => !naCabeca(i % W, (i / W) | 0)), dFora = dist((i) => naCabeca(i % W, (i / W) | 0))
 // ---- fontes: pele e camisa, cada uma estendida para fora do seu contorno
 const estender = (ok, n) => { const o = Float32Array.from(cor), v = Uint8Array.from({ length: W * H }, (_, i) => (ok(i) ? 1 : 0)); for (let p = 0; p < n; p++) { const novo = []; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (v[i]) continue; let w = 0; const s = [0, 0, 0]; for (const j of [i - 1, i + 1, i - W, i + W, i - W - 1, i - W + 1, i + W - 1, i + W + 1]) if (v[j]) { w++; for (let e = 0; e < 3; e++) s[e] += o[j * 3 + e] } if (w) novo.push([i, s.map((q) => q / w)]) } for (const [i, c] of novo) { v[i] = 1; for (let e = 0; e < 3; e++) o[i * 3 + e] = c[e] } } return o }
 const paraFora = dist((i) => al[i] < .5)
@@ -16,6 +24,39 @@ const pele = estender((i) => paraFora[i] > 5 && !camisa(i % W, (i / W) | 0), 14)
 const pw0 = Float32Array.from({ length: W * H }, (_, i) => (al[i] > .5 && !camisa(i % W, (i / W) | 0) ? 1 : 0) * ss(.3, .03, ha[i]))
 const canal = (S) => [0, 1, 2].map((e) => Float32Array.from({ length: W * H }, (_, i) => S[i * 3 + e])), CP = canal(pele)
 const baixa = CP.map((c) => borrar(c, 5, pw0)), media = CP.map((c) => borrar(c, 7, pw0))
+// ---- tronco: pescoço e camisa inteiros, com o pescoço continuado por trás do maxilar
+const topoDir = (x) => TOPO + 612 + (x - 499) * .55 // borda de cima da camisa à direita, até onde a foto a mostra
+const ehCamisa = (x, y) => (x < emY(ESQ, y) && y > TOPO + 566) || (x > emY(DIR, y) && y > topoDir(Math.min(x, 517)))
+const tronco = Float32Array.from(cor), falta = new Uint8Array(W * H)
+for (let y = TOPO + 566; y < TOPO + 579; y++) for (let x = 200; x < 215; x++) for (let e = 0; e < 3; e++) tronco[(y * W + x) * 3 + e] = Math.min(tronco[(y * W + x) * 3 + e], [16, 15, 17][e])
+{ const y0 = TOPO + 440
+  for (let y = y0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = emY(ESQ, y), r = emY(DIR, y), barba = 6 + 6 * ss(262, 300, x) * ss(478, 440, x)
+    if (ehCamisa(x, y)) { if (dFora[i] < 4) for (let e = 0; e < 3; e++) tronco[i * 3 + e] = pano[i * 3 + e]; continue }
+    if (x < l - 6 || x > r + 6) { falta[i] = 2; continue }
+    if (dFora[i] < barba || x < l + 4 || x > r - 4) falta[i] = 1 }
+  // pele que não se vê: cresce da que se vê e depois assenta
+  let borda = []; for (let i = y0 * W; i < W * H; i++) if (!falta[i] && !ehCamisa(i % W, (i / W) | 0)) borda.push(i)
+  const feito = Uint8Array.from(falta, (v) => (v ? 0 : 1)), alvo = []
+  for (let i = 0; i < y0 * W; i++) feito[i] = 1
+  for (let i = y0 * W; i < W * H; i++) if (!falta[i] && ehCamisa(i % W, (i / W) | 0)) feito[i] = 1
+  while (borda.length) { const n = []; for (const i of borda) for (const j of [i - 1, i + 1, i - W, i + W]) if (j >= y0 * W && j < W * H && !feito[j]) { feito[j] = 1; for (let e = 0; e < 3; e++) tronco[j * 3 + e] = tronco[i * 3 + e]; alvo.push(j); n.push(j) } borda = n }
+  const pode = new Uint8Array(W * H); for (const j of alvo) pode[j] = 1; const pele1 = (j) => j >= y0 * W && j < W * H && (pode[j] || !ehCamisa(j % W, (j / W) | 0))
+  for (let k = 0; k < 700; k++) for (const i of k % 2 ? alvo : [...alvo].reverse()) { let w = 0; const s = [0, 0, 0]; for (const j of [i - 1, i + 1, i - W, i + W]) if (pele1(j)) { w++; for (let e = 0; e < 3; e++) s[e] += tronco[j * 3 + e] } if (w) for (let e = 0; e < 3; e++) tronco[i * 3 + e] = s[e] / w }
+  // sombra do maxilar, mais funda quanto mais escondido, e o grão da pele
+  const liso = Float32Array.from(tronco); for (const i of alvo) { const x = i % W, y = (i / W) | 0, s = 1 - .42 * ss(4, 75, dDentro[i]), g = (TOPO + 440 + ((y + x * 3) % 90)) * W + 232 + ((x * 5 + y) % 80); for (let e = 0; e < 3; e++) tronco[i * 3 + e] = cl(liso[i * 3 + e] * s + cl(pele[g * 3 + e] - baixa[e][g], -5, 5) * .5 * s, 0, 255) } }
+// a emenda entre a pele da foto e a inventada se dilui; perto da gola, nada de pele sobre o pano
+{ const base = Float32Array.from(tronco)
+  for (let y = TOPO + 560; y < H - 8; y++) for (let x = 210; x < 505; x++) { const i = y * W + x, d = dFora[i]; if (d <= 0 || d > 26 || x < emY(ESQ, y) + 6 || x > emY(DIR, y) - 6) continue; const k = ss(26, 14, d) * .85; if (k > 0) for (let e = 0; e < 3; e++) { let s = 0, w = 0; for (let b = -8; b <= 8; b += 2) for (let a = -8; a <= 8; a += 2) { const g = Math.exp(-(a * a + b * b) / 40); s += base[((y + b) * W + x + a) * 3 + e] * g; w += g } tronco[i * 3 + e] = mix(base[i * 3 + e], s / w + cl(base[i * 3 + e] - s / w, -5, 5) * .5, k) } }
+  for (let y = TOPO + 600; y < TOPO + 712; y++) for (let x = 485; x < 545; x++) { const i = y * W + x, r = emY(DIR, y), acimaDaGola = y < topoDir(x) + 12; if (x > r - .5 && y > topoDir(Math.min(x, 535)) - 4 && (x < r + 6 || acimaDaGola)) for (let e = 0; e < 3; e++) tronco[i * 3 + e] = Math.min(tronco[i * 3 + e], [5, 4, 6][e]) } }
+// a linha entre pescoço e gola: sem fio claro e sem serrilhado
+for (let y = TOPO + 616; y < TOPO + 715; y++) { const r = emY(DIR, y), m = (y * W + Math.round(r) - 7) * 3; for (let x = Math.round(r) - 6; x <= r; x++) for (let e = 0; e < 3; e++) { const k = (y * W + x) * 3 + e; tronco[k] = Math.min(tronco[k], tronco[m + e]) } }
+{ const base = Float32Array.from(tronco); for (let y = TOPO + 572; y < H - 3; y++) for (const [c, t] of [[emY(ESQ, y), 760], [emY(DIR, y), 720]]) { if (y > TOPO + t || (c > 400 && y < TOPO + 618)) continue; for (let x = Math.floor(c) - 3; x <= c + 4; x++) for (let e = 0; e < 3; e++) { let s = 0, w = 0; for (let b = -2; b <= 2; b++) for (let a = -1; a <= 1; a++) { const g = Math.exp(-(a * a) / 1.2 - b * b / 3); s += base[((y + b) * W + x + a) * 3 + e] * g; w += g } tronco[(y * W + x) * 3 + e] = s / w } } }
+/** O que é cabeça na foto; a faixa logo abaixo da linha vai junto, esmaecendo, por causa dos fios da barba. */
+const HM = Float32Array.from({ length: W * H }, (_, i) => { const d = dFora[i] > 0 ? dFora[i] - .5 : .5 - dDentro[i], x = i % W, a = ss(1.1, -1.1, d), l = 11 * ss(262, 300, x) * ss(474, 440, x); return d <= 0 || d > l ? a : Math.max(a, ss(l, l * .35, d)) })
+/** O mesmo corte sem os fios, para a cabeça: de lado eles virariam uma crosta. */
+const HC = HM.map((_, i) => ss(1.6, -1.1, dFora[i] > 0 ? dFora[i] - .5 : .5 - dDentro[i]))
+writeFileSync(`${TEMP}/hm.bin`, Buffer.from(HM.buffer))
+await sharp(Buffer.from(Uint8Array.from(tronco, (v) => cl(v, 0, 255))), { raw: { width: W, height: H, channels: 3 } }).png().toFile(`${TEMP}/tronco.png`)
 // ---- malha: normais, visibilidade na foto, sombra própria
 const X = pts.map((p) => desproj(p[0], p[1], p[2])), nor = new Float32Array(N * 3), idx = []
 for (const f of fs) for (let i = 1; i < f.v.length - 1; i++) { const [a, b, c] = [f.v[0], f.v[i], f.v[i + 1]]; idx.push(a, b, c); const p = X[b].map((v, e) => v - X[a][e]), q = X[c].map((v, e) => v - X[a][e]), k = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]; for (const v of [a, b, c]) for (let e = 0; e < 3; e++) nor[v * 3 + e] += k[e] }
@@ -38,8 +79,6 @@ const sombra = Float32Array.from(ao, (a, i) => mix(pts[i][6] > .3 ? .5 : .38, 1,
 // a cor vista já traz a sombra do seu lugar: tira antes de espalhar, para não escurecer duas vezes
 for (let i = 0; i < N; i++) if (vw[i] > .5 && !pts[i][6]) vc[i] = vc[i].map((v) => v / Math.max(.7, mix(1, sombra[i], .85)))
 const ordem = [...Array(N).keys()]; for (let k = 0; k < 900; k++) { for (const i of k % 2 ? ordem : [...ordem].reverse()) if (vw[i] <= .5 && viz[i].size) { const s = [0, 0, 0]; for (const j of viz[i]) for (let e = 0; e < 3; e++) s[e] += vc[j][e]; for (let e = 0; e < 3; e++) vc[i][e] = s[e] / viz[i].size } }
-// quão longe do que a foto viu: a sombra do queixo e a barba entram aos poucos
-const escondido = Float32Array.from(vw, (w) => (w > .5 ? 0 : 1)); for (let k = 0; k < 80; k++) { const a = Float32Array.from(escondido); for (let i = 0; i < N; i++) if (viz[i].size && vw[i] <= .5) { let s = 0; for (const j of viz[i]) s += a[j]; escondido[i] = s / viz[i].size } }
 // por baixo do cabelo o couro é escuro, para nenhuma fresta entre os fios mostrar pele
 const couro = pts.map((p, i) => { const q = X[i].map((v, e) => v - cab.C[e]), h = [0, 1, 2].map((c) => M[0][c] * q[0] + M[1][c] * q[1] + M[2][c] * q[2]), a = Math.atan2(h[0], h[2]), e = Math.atan2(h[1], Math.hypot(h[0], h[2])) * 180 / Math.PI; if (e < cab.E0 || (p[6] > .1 && Math.abs(p[3]) > 7.7)) return 0; const lado = ss(55, 72, Math.abs(a) * 180 / Math.PI); return mix(1, .9, lado) * ss(mix(1.1, -1.2, lado), mix(2, 2, lado), cab.dl[cl(Math.round((e - cab.E0) / (cab.E1 - cab.E0) * (cab.NE - 1)), 0, cab.NE - 1) * cab.NA + cl(Math.round((a + Math.PI) / 2 / Math.PI * (cab.NA - 1)), 0, cab.NA - 1)]) })
 const aoRef = Float32Array.from(sombra); console.log('vértices vistos', vw.filter((v) => v > .5).length, 'de', N)
@@ -50,14 +89,15 @@ const h1 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; r
 /** Fios curtos e deitados, na escala da barba e do degradê. */
 const grao = (x, y) => n2(x / 1.7, y / 4) * .6 + n2(x / 3 + 50, y / 2 + 9) * .4
 const pp = (v, a, n) => { const t = ((v % (2 * n)) + 2 * n) % (2 * n); return a + (t > n ? 2 * n - t : t) }
+const p6 = (p, q, r, u, v, t) => u * acima(pts[p]) + v * acima(pts[q]) + t * acima(pts[r])
 for (const f of fs) { const A = f.t.map((t) => uvA(f, t)); for (let i = 1; i < f.v.length - 1; i++) { const [a, b, c] = [0, i, i + 1], [p, q, r] = [a, b, c].map((k) => f.v[k])
   triangulo(A[a], A[b], A[c], T, T, (k, u, v, t, x, y) => {
     const P = [0, 1, 2].map((e) => u * pts[p][e] + v * pts[q][e] + t * pts[r][e]), n = [0, 1, 2].map((e) => u * nor[p * 3 + e] + v * nor[q * 3 + e] + t * nor[r * 3 + e]), l = Math.hypot(...n) || 1
     let w = peso(n.map((v) => v / l), P); const esc = u * ao[p] + v * ao[q] + t * ao[r], som = u * aoRef[p] + v * aoRef[q] + t * aoRef[r]; 
-    const Yc = u * pts[p][4] + v * pts[q][4] + t * pts[r][4], Zc = u * pts[p][5] + v * pts[q][5] + t * pts[r][5], ny = n[1] / l, longe = ss(.2, .75, u * escondido[p] + v * escondido[q] + t * escondido[r]), baixo = mix(1, .58, ss(.15, -.6, ny) * ss(-2.5, -4.5, Yc) * longe), barba = longe * ss(-3, -5, Yc) * ss(-10.5, -8.5, Yc) * ss(1, 3.5, Zc)
+    const junto = p6(p, q, r, u, v, t)
     const cx = pp(x * .5, 232, 90), cy = pp(y * .5, 440 + TOPO, 90), ck = Math.round(cy) * W + Math.round(cx)
-    for (let e = 0; e < 3; e++) { const fill = (u * vc[p][e] + v * vc[q][e] + t * vc[r][e]) * mix(1, som, .85), hp = cl(cubica(pele, 3, cx, cy, e) - baixa[e][ck], -7, 7); const foto = w > 0 ? cl(cubica(pele, 3, P[0], P[1], e), 0, 255) : 0; const c0 = u * couro[p] + v * couro[q] + t * couro[r], c = c0 * mix(1, .55 + .9 * grao(x, y), ss(1, .6, c0)); img[k * 4 + e] = mix(mix((fill + hp * .8 * som) * baixo * (1 - barba * [.2, .2, .19][e] * ss(.45, .85, grao(x + 700, y))), [36, 28, 24][e] + hp, c), foto, w) }
-    img[k * 4 + 3] = 1; feito[k] = 1 }, .5) } }
+    for (let e = 0; e < 3; e++) { const fill = (u * vc[p][e] + v * vc[q][e] + t * vc[r][e]) * mix(1, som, .85), hp = cl(cubica(pele, 3, cx, cy, e) - baixa[e][ck], -7, 7); const foto = w > 0 ? cl(cubica(pele, 3, P[0], P[1], e), 0, 255) : 0; const c0 = u * couro[p] + v * couro[q] + t * couro[r], c = c0 * mix(1, .55 + .9 * grao(x, y), ss(1, .6, c0)); img[k * 4 + e] = mix(mix((fill + hp * .8 * som), [36, 28, 24][e] + hp, c), foto, w) }
+    img[k * 4 + 3] = cl(cubica(HC, 1, P[0], P[1], 0)) * ss(-.55, -.2, junto); if (junto > 4) img[k * 4 + 3] = 1; feito[k] = 1 }, .5) } }
 // ---- olhos: um pedaço de esfera atrás das pálpebras, com a própria foto; e o escuro entre os lábios
 const partes = { pos: [], uv: [], nor: [], w: [], i: [] }, novo = new Map()
 const por = (P, t, n, w) => { partes.pos.push(P); partes.uv.push(t); partes.nor.push(n); partes.w.push(w); return partes.pos.length - 1 }
@@ -71,19 +111,25 @@ const olhoCentro = [[-2.8, 3.45, 7.95], [2.8, 3.4, 7.95]]
 olhoCentro.forEach((c, n) => { const C = cam(c), R = 1.42, p = proj(C), rx = 47, ry = 24; remendo([p[0] - rx, p[1] - ry, p[0] + rx, p[1] + ry], [FACE + n * 260, COSTAS + 4, 252, 140], (u, v) => { const d = desproj(u, v, 1), a = d.reduce((s, q) => s + q * q, 0), b = d.reduce((s, q, e) => s + q * C[e], 0), k = C.reduce((s, q) => s + q * q, 0) - R * R, D = Math.max(0, b * b - a * k), t = (b - Math.sqrt(D)) / a, X = d.map((q) => q * t); return [t, X.map((q, e) => (q - C[e]) / R)] }, fotoEm) })
 { const m = Z[(568 + TOPO) * W + 385]; remendo([316, 584 + TOPO, 456, 622 + TOPO], [FACE, COSTAS + 160, 280, 76], (u) => [m + .9 + ((u - 386) / 60) ** 2 * 1.1, [0, 0, 1]], fotoEm) }
 // fundo das narinas: escuro quente no lugar do vazio
-{ const zs = borrar(Float32Array.from(Z, (z) => Math.min(z, 80)), 3); remendo([354, 502 + TOPO, 438, 528 + TOPO], [FACE, COSTAS + 260, 120, 40], (u, v) => [zs[Math.round(v) * W + Math.round(u)] + .6, [0, 0, 1]], () => [66, 36, 29]) }
+{ const zs = borrar(Float32Array.from(Z, (z) => Math.min(z, 80)), 3); remendo([354, 502 + TOPO, 438, 528 + TOPO], [FACE, COSTAS + 260, 120, 40], (u, v) => [zs[Math.round(v) * W + Math.round(u)] + .6, [0, 0, 1]], (u) => (u < 396 ? [188, 108, 84] : [104, 54, 40])) }
 const nPele = partes.pos.length, iPele = partes.i.length
-// ---- camisa: relevo próprio, que continua por trás do pescoço
-const PX = 8, YC = TOPO + 480, TY = FACE + 4, TH = T - TY - 4, TX = T - 8, fora = dist((i) => al[i] < .5), gw = W / PX + 1, gh = Math.floor((H - YC) / PX) + 2, b0 = partes.pos.length
-const zPesc = (lado, y) => { const p = lado ? PD : PE, x = Math.round(linha(p, y)) + (lado ? -6 : 6); return Z[Math.min(H - 1, Math.round(y)) * W + x] }
-const zs = [0, 1].map((l) => { const a = Array.from({ length: H }, (_, y) => (y > TOPO + 580 ? zPesc(l, y) : NaN)); const ok = a.filter((v) => v < 100); const m = ok.reduce((s, v) => s + v, 0) / ok.length; const b = a.map((v) => (v < 100 ? v : m)); return b.map((_, i) => { let s = 0, n = 0; for (let k = -25; k <= 25; k++) if (b[i + k]) { s += b[i + k]; n++ } return s / n }) }); console.log('pescoço cm', zs.map((z) => [z[TOPO + 640], z[TOPO + 760]].map((v) => v.toFixed(1))))
-const profC = (u, v) => { const lado = u > 380 ? 1 : 0, y = cl(v, 0, H - 1), x = linha(lado ? PD : PE, y), s = lado ? u - x : x - u, z = zs[lado][Math.round(y)]; if (s < 0) return z - .35 + Math.min(4.5, -s * .13); const k = cl(at(fora, u, v) / 70); return z - .35 - 2.6 * (1 - Math.exp(-s / 55)) - 2.5 * ss(TOPO + 640, TOPO + 800, y) + 6 * (1 - Math.sqrt(1 - (1 - k) ** 2)) }
+// ---- tronco: um relevo só para pescoço e gola, desenhado antes da cabeça
+const PX = 5, YC = TOPO + 440, TY = FACE + 4, TH = T - TY - 4, TX = T - 8, fora = dist((i) => al[i] < .5), gw = W / PX + 1, gh = Math.floor((H - YC) / PX) + 1, b0 = partes.pos.length, i0 = partes.i.length
 function at(A, u, v) { return A[cl(Math.round(v), 0, H - 1) * W + cl(Math.round(u), 0, W - 1)] }
+/** Pescoço em forma de cilindro; a camisa continua dele para os ombros. */
+const prof = (u, v) => { const t = Math.abs(u - 356) / 150, m = Math.min(t, .95), k = cl(at(fora, u, v) / 70), s = Math.max(0, (t - .95) * 150); return 49.4 + Math.max(0, v - 780) * .026 + Math.max(0, 780 - v) * .012 + 4.2 * (1 - Math.sqrt(1 - m * m)) + 2.6 * (1 - Math.exp(-s / 55)) - 2.5 * ss(TOPO + 640, TOPO + 800, v) * ss(0, 40, s) + 6 * (1 - Math.sqrt(1 - (1 - k) ** 2)) * ss(10, 60, s) }
+/** Contorno: o da foto na camisa; no pescoço escondido, a continuação dele. */
+const contorno = (u, v) => { const l = emY(ESQ, v), r = emY(DIR, v), y = v - TOPO
+  if (u < l && y > 566) return cl(cubica(al, 1, u, v, 0))
+  if (u > r && y > 600) return ss(-1, 1, v - topoDir(Math.min(u, 535))) * (u < 517 ? 1 : cl(cubica(al, 1, u, v, 0)))
+  return ss(-1, 1, u - l) * ss(-1, 1, r - u) * ss(445, 470, y) }
 const mapa = new Int32Array(gw * gh).fill(-1)
-const vale = (u, v) => { const lado = u > 380 ? 1 : 0, x = linha(lado ? PD : PE, v), s = lado ? u - x : x - u; if (v < TOPO + (lado ? 590 : 548)) return false; if (s < 0) return s > -48 && v > TOPO + (lado ? 604 : 545); for (let r = -10; r <= 10; r += 5) for (let q = -10; q <= 10; q += 5) if (at(al, u + q, v + r) > .02) return true; return false }
-for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const u = i * PX, v = Math.min(H, YC + j * PX); if (!vale(u, v)) continue; const e = 3, P = (a, b) => desproj(a, b, profC(a, b)), p = P(u + e, v).map((q, k) => q - P(u - e, v)[k]), r = P(u, v - e).map((q, k) => q - P(u, v + e)[k]), n = [p[1] * r[2] - p[2] * r[1], p[2] * r[0] - p[0] * r[2], p[0] * r[1] - p[1] * r[0]], l = Math.hypot(...n); mapa[j * gw + i] = por([u, v, profC(u, v)], [4 + u / W * TX, TY + (v - YC) / (H - YC) * TH], n.map((q) => q / l), 0) }
+const vale = (u, v) => { for (let r = -10; r <= 10; r += 5) for (let q = -10; q <= 10; q += 5) if (contorno(cl(u + q, 0, W - 1), cl(v + r, YC, H - 1)) > .02) return true; return false }
+for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const u = i * PX, v = Math.min(H, YC + j * PX); if (!vale(u, v)) continue; const e = 3, P = (a, b) => desproj(a, b, prof(a, b)), p = P(u + e, v).map((q, k) => q - P(u - e, v)[k]), r = P(u, v - e).map((q, k) => q - P(u, v + e)[k]), n = [p[1] * r[2] - p[2] * r[1], p[2] * r[0] - p[0] * r[2], p[0] * r[1] - p[1] * r[0]], l = Math.hypot(...n); mapa[j * gw + i] = por([u, v, prof(u, v)], [4 + u / W * TX, TY + (v - YC) / (H - YC) * TH], n.map((q) => q / l), 0) }
 for (let j = 0; j < gh - 1; j++) for (let i = 0; i < gw - 1; i++) { const [a, b, c, d] = [mapa[j * gw + i], mapa[j * gw + i + 1], mapa[(j + 1) * gw + i], mapa[(j + 1) * gw + i + 1]]; if (Math.min(a, b, c, d) >= 0) partes.i.push(a, c, b, b, c, d) }
-for (let y = 0; y < TH; y++) for (let x = 0; x < TX; x++) { const u = (x + .5) / TX * W, v = YC + (y + .5) / TH * (H - YC), k = (TY + y) * T + 4 + x, lado = u > 380 ? 1 : 0, xx = linha(lado ? PD : PE, v), s = lado ? u - xx : xx - u; for (let e = 0; e < 3; e++) img[k * 4 + e] = cl(cubica(pano, 3, u, v, e), 0, 255) * mix(1, .55, ss(4, -14, s)); img[k * 4 + 3] = s < 2 ? ss(-40, -26, s) * ss(0, 10, v - TOPO - (lado ? 632 : 572) + s * .3) : s < 34 && v < TOPO + (lado ? 630 : 570) - s * (lado ? .1 : 0) ? 0 : cl(cubica(al, 1, u, v, 0)); feito[k] = 1 }
+for (let y = 0; y < TH; y++) for (let x = 0; x < TX; x++) { const u = (x + .5) / TX * W, v = YC + (y + .5) / TH * (H - YC), k = (TY + y) * T + 4 + x; for (let e = 0; e < 3; e++) img[k * 4 + e] = cl(cubica(tronco, 3, u, v, e), 0, 255); img[k * 4 + 3] = contorno(u, v); feito[k] = 1 }
+// o tronco vai primeiro na lista: a borda macia da cabeça se mistura com ele
+partes.i = [...partes.i.slice(i0), ...partes.i.slice(0, i0)]; const nTronco = partes.i.length - i0
 // ---- borda das ilhas
 for (let p = 0; p < 8; p++) { const n = []; for (let y = 1; y < T - 1; y++) for (let x = 1; x < T - 1; x++) { const k = y * T + x; if (feito[k]) continue; const j = [k - 1, k + 1, k - T, k + T].filter((q) => feito[q]); if (j.length) n.push([k, [0, 1, 2, 3].map((e) => j.reduce((s, q) => s + img[q * 4 + e], 0) / j.length)]) } for (const [k, c] of n) { feito[k] = 1; for (let e = 0; e < 4; e++) img[k * 4 + e] = c[e] } }
 for (let k = 0; k < T * T; k++) if (!feito[k]) { img[k * 4] = 150; img[k * 4 + 1] = 105; img[k * 4 + 2] = 85; img[k * 4 + 3] = 1 }
@@ -93,7 +139,7 @@ const n = partes.pos.length; if (n > 65535) throw Error('vértices demais')
 const R = cab.R, buf = [Buffer.from(Uint16Array.from(partes.pos.flatMap(([u, v, d]) => [(u + 200) * 50, (v + 200) * 50, d * 800])).buffer), Buffer.from(Uint16Array.from(partes.uv.flatMap(([a, b]) => [a / T * 65535, (1 - b / T) * 65535])).buffer), Buffer.from(Int16Array.from(partes.nor.flat(), (v) => v * 32767).buffer), Buffer.from(Uint16Array.from(partes.i).buffer), Buffer.from(Uint16Array.from(R, (v) => v * 3000).buffer), Buffer.from(Uint8Array.from(partes.w, (v) => v * 255).buffer)]
 const SITE = process.env.SITE; writeFileSync(`${SITE}/public/models/eu-malha.bin`, Buffer.concat(buf))
 const q3 = (a) => a.map((v) => +v.toFixed(4))
-writeFileSync(`${SITE}/src/eu/medidas.json`, JSON.stringify({ vertices: n, indices: partes.i.length, pele: iPele, f: +F.f.toFixed(2), cx: F.cx, cy: F.cy + TOPO, altura: H, origem: q3(cam([0, 0, 0])), pivo: q3(cam([0, -6, -3])), cabelo: { centro: q3(cab.C), colunas: cab.NA, linhas: cab.NE, de: cab.E0, ate: cab.E1, eixos: M.map(q3) } }))
+writeFileSync(`${SITE}/src/eu/medidas.json`, JSON.stringify({ vertices: n, indices: partes.i.length, tronco: nTronco, f: +F.f.toFixed(2), cx: F.cx, cy: F.cy + TOPO, altura: H, origem: q3(cam([0, 0, 0])), pivo: q3(cam([0, -6, -3])), cabelo: { centro: q3(cab.C), colunas: cab.NA, linhas: cab.NE, de: cab.E0, ate: cab.E1, eixos: M.map(q3) } }))
 await sharp(`${TEMP}/pele-tex.png`).webp({ quality: 90, alphaQuality: 90, smartSubsample: true }).toFile(`${SITE}/public/models/eu-pele.webp`)
 await sharp(`${TEMP}/cabelo.png`).webp({ quality: 88, alphaQuality: 90, smartSubsample: true }).toFile(`${SITE}/public/models/eu-cabelo.webp`)
 console.log('vértices', n, 'pele', nPele, 'triângulos', partes.i.length / 3)
