@@ -4,11 +4,14 @@ import { materiaisCerebro } from './materiais'
 
 /** Centímetros da foto para unidades da cena. */
 const K = 0.125
-const { vertices, indices, f, cx, cy, altura, origem, cabelo } = medidas
+const { vertices, indices, f, cx, cy, altura, origem, cabelo, frente } = medidas
 /** Onde o crânio apoia no pescoço, um pouco abaixo e atrás das orelhas: é em volta daqui que a cabeça gira. */
 const NUCA = [-0.05, -0.3, -0.25]
 /** A luz de recorte nas bordas do retrato. Trocar o fundo da abertura pede só mexer aqui. */
 export const CONTORNO = { esquerda: [0.42, 0.46, 0.6], direita: [0.62, 0.5, 0.4], forca: 0.1 }
+
+/** De frente quem aparece é a própria foto, em relevo. Ela some entre estes ângulos (graus) e deixa a cabeça inteira; o segundo par é onde o relevo esticaria. */
+const FOTO_ATE = [4.5, 10, 3.3, 5.6]
 
 const baixar = async (endereco) => {
   const r = await fetch(endereco)
@@ -62,14 +65,74 @@ function lerMalha(dados, celular) {
     levar(((u - cx) * d) / f, (-(v - cy) * d) / f, -d, celular, pos, i * 3)
     borda[i] = 255 * some(1 - v / altura, 0, 0.13) * some(u, 0, 40) * some(800 - u, 0, 40)
   }
+  return { g: arredondar({ pos, uv, normal, peso, borda, indice }), raios }
+}
+
+/** Divide cada triângulo da pele em quatro e curva os novos pontos pelas normais: o contorno deixa de ser feito de retas. */
+function arredondar({ pos, uv, normal, peso, borda, indice }) {
+  const meios = new Map()
+  const [P, U, N, W, B, I] = [Array.from(pos), Array.from(uv), Array.from(normal), Array.from(peso), Array.from(borda), []]
+  const meio = (a, b) => {
+    const chave = a < b ? a * 65536 + b : b * 65536 + a
+    if (meios.has(chave)) return meios.get(chave)
+    const n = W.length
+    const na = [0, 1, 2].map((e) => N[a * 3 + e] / 32767)
+    const nb = [0, 1, 2].map((e) => N[b * 3 + e] / 32767)
+    const d = [0, 1, 2].map((e) => (P[b * 3 + e] - P[a * 3 + e]) / 2)
+    const [ea, eb] = [d[0] * na[0] + d[1] * na[1] + d[2] * na[2], -(d[0] * nb[0] + d[1] * nb[1] + d[2] * nb[2])]
+    const s = [0, 1, 2].map((e) => na[e] + nb[e])
+    const l = Math.hypot(...s) || 1
+    for (let e = 0; e < 3; e++) {
+      P.push((P[a * 3 + e] + P[b * 3 + e]) / 2 - (ea * na[e] + eb * nb[e]) / 4)
+      N.push((s[e] / l) * 32767)
+    }
+    for (let e = 0; e < 2; e++) U.push((U[a * 2 + e] + U[b * 2 + e]) / 2)
+    W.push((W[a] + W[b]) / 2)
+    B.push((B[a] + B[b]) / 2)
+    meios.set(chave, n)
+    return n
+  }
+  for (let i = 0; i < indices; i += 3) {
+    const [a, b, c] = [indice[i], indice[i + 1], indice[i + 2]]
+    if (i >= medidas.pele) { I.push(a, b, c); continue }
+    const [ab, bc, ca] = [meio(a, b), meio(b, c), meio(c, a)]
+    I.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(U), 2, true))
+  g.setAttribute('normal', new THREE.BufferAttribute(new Int16Array(N), 3, true))
+  g.setAttribute('aPeso', new THREE.BufferAttribute(new Uint8Array(W), 1, true))
+  g.setAttribute('aBorda', new THREE.BufferAttribute(new Uint8Array(B), 1, true))
+  g.setIndex(I)
+  return g
+}
+
+/** A foto em relevo, por cima da cabeça e na mesma profundidade dela. */
+function lerFrente(dados, foto, celular) {
+  const { colunas, linhas, passo } = frente
+  const n = colunas * linhas
+  const [prof, normal, firme, peso] = [new Uint16Array(dados, 0, n), new Int8Array(dados, n * 2, n * 3), new Uint8Array(dados, n * 5, n), new Uint8Array(dados, n * 6, n)]
+  const [pos, uv, borda, indice] = [new Float32Array(n * 3), new Float32Array(n * 2), new Uint8Array(n), []]
+  const some = THREE.MathUtils.smoothstep
+  const vazio = (i, j) => [[0, 0], [1, 0], [0, 1], [1, 1]].every(([a, b]) => foto.data[(Math.min(foto.height - 1, j + b) * foto.width + Math.min(foto.width - 1, i + a)) * 4 + 3] < 3)
+  for (let j = 0; j < linhas; j++) for (let i = 0; i < colunas; i++) {
+    const k = j * colunas + i
+    const [u, v, d] = [i * passo, Math.min(altura, j * passo), prof[k] / 800]
+    levar(((u - cx) * d) / f, (-(v - cy) * d) / f, -d, celular, pos, k * 3)
+    uv.set([u / (passo * (colunas - 1)), 1 - v / altura], k * 2)
+    borda[k] = 255 * some(1 - v / altura, 0, 0.13) * some(u, 0, 40) * some(800 - u, 0, 40)
+    if (i < colunas - 1 && j < linhas - 1 && !vazio(i, j)) indice.push(k, k + colunas, k + 1, k + 1, k + colunas, k + colunas + 1)
+  }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2, true))
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
   g.setAttribute('normal', new THREE.BufferAttribute(normal, 3, true))
+  g.setAttribute('aFirme', new THREE.BufferAttribute(firme, 1, true))
   g.setAttribute('aPeso', new THREE.BufferAttribute(peso, 1, true))
   g.setAttribute('aBorda', new THREE.BufferAttribute(borda, 1, true))
-  g.setIndex(new THREE.BufferAttribute(indice, 1))
-  return { g, raios }
+  g.setIndex(indice)
+  return g
 }
 
 /** O cabelo é uma casca em volta do crânio: um raio para cada direção. */
@@ -127,10 +190,12 @@ function pentear(casca, foto, total) {
     const comprido = (0.08 + sorte() * 0.1) * (j / linhas < 0.5 ? 0.45 : 1)
     const ergue = 0.14 + sorte() * 0.3
     const luz = 0.8 + sorte() * 0.65
+    // cada fio faz a sua curva
+    const curva = new THREE.Vector3().crossVectors(rumo, fora).multiplyScalar((sorte() - 0.5) * 1.1)
     const base = pos.length / 3
     for (let q = 0; q <= gomos; q++) {
       const t = q / gomos
-      aux.copy(raiz).addScaledVector(rumo, comprido * t).addScaledVector(fora, comprido * ergue * (1.6 * t - 1.1 * t * t))
+      aux.copy(raiz).addScaledVector(rumo, comprido * t).addScaledVector(curva, comprido * Math.sin(t * 2.6)).addScaledVector(fora, comprido * ergue * (1.6 * t - 1.1 * t * t))
       for (const l of [-1, 1]) {
         pos.push(aux.x, aux.y, aux.z)
         tg.push(rumo.x + fora.x * ergue * (1.6 - 2.2 * t), rumo.y + fora.y * ergue * (1.6 - 2.2 * t), rumo.z + fora.z * ergue * (1.6 - 2.2 * t))
@@ -205,6 +270,20 @@ function semear(fontes, cerebro, total) {
   return g
 }
 
+const num = (v) => v.toFixed(6)
+/** Onde cada ponto cai na foto e quanto a foto manda ali: 1 de frente, 0 com a cabeça virada. */
+const fotoVert = /* glsl */ `
+uniform float uLonge;varying vec2 vFoto;varying float vReta;
+vec2 naFoto(vec3 p){float z=p.z/${num(K)}+(${num(origem[2])});vec2 q=(p.xy/${num(K)}+vec2(${num(origem[0])},${num(origem[1])}))/((${num(origem[2])}/z)*(1.-p.z/uLonge));
+return vec2((${num(cx)}+${num(f)}*q.x/-z)/800.,1.-(${num(cy)}-${num(f)}*q.y/-z)/${num(altura)});}
+float virado(float w){vec3 c=(modelMatrix*vec4(mover(vec3(0.,.35,.2),w),1.)).xyz;return degrees(acos(clamp(dot(normalize(mat3(modelMatrix)*giro(w)[2]),normalize(cameraPosition-c)),-1.,1.)));}
+float reta(){return 1.-smoothstep(${num(FOTO_ATE[0])},${num(FOTO_ATE[1])},virado(1.));}`
+/** Enquanto a foto manda, nada da cabeça aparece fora do contorno dela. O topo do cabelo, que a foto corta, é sempre da casca. */
+const fotoFrag = /* glsl */ `
+uniform sampler2D uFoto;varying vec2 vFoto;varying float vReta;
+float topo(){return smoothstep(${num(1 - (frente.topo + 5) / altura)},${num(1 - (frente.topo + 34) / altura)},vFoto.y);}
+float recorte(){return mix(1.,smoothstep(.25,.8,texture2D(uFoto,vFoto).a),vReta*topo());}`
+
 const luzVert = /* glsl */ `
 varying mat3 vGiro,vCena;varying vec3 vL,vA,vM;
 /** O estúdio fica preso à direção da câmera, para o retrato em repouso ter exatamente a luz da foto. */
@@ -231,31 +310,48 @@ vec3 relevo(sampler2D t,vec2 u,vec3 n,float k){
   vec2 dx=dFdx(u),dy=dFdy(u);float h=fino(t,u);vec2 d=vec2(fino(t,u+dx)-h,fino(t,u+dy)-h)*k;
   vec3 px=dFdx(vL),py=dFdy(vL),a=cross(py,n),b=cross(n,px);float e=dot(px,a);
   vec3 g=(a*d.x+b*d.y)*sign(e);return normalize(max(abs(e),1e-9)*n-g);}`
-const peleVert = comum + luzVert + /* glsl */ `
+const peleVert = comum + luzVert + fotoVert + /* glsl */ `
 attribute float aPeso,aBorda;varying vec2 vUv;varying float vB;
-void main(){vUv=uv;vB=aBorda;gl_Position=projectionMatrix*viewMatrix*pousar(position,aPeso);}`
-const peleFrag = comum + semTom + luzFrag + /* glsl */ `
+void main(){vUv=uv;vB=aBorda;vFoto=naFoto(position);vReta=reta();gl_Position=projectionMatrix*viewMatrix*pousar(position,aPeso);}`
+const peleFrag = comum + semTom + luzFrag + fotoFrag + /* glsl */ `
 uniform sampler2D uPele;varying vec2 vUv;varying float vB;
 void main(){
-  vec4 t=texture2D(uPele,vUv);float a=t.a*vB;if(a<.012)discard;float o=queimar();
+  vec4 t=texture2D(uPele,vUv);float a=t.a*vB*recorte();if(a<.012)discard;float o=queimar();
   vec3 n=relevo(uPele,vUv,normalize(vA),.006);
   gl_FragColor=fechar(acender(t.rgb,n,26.,.16*step(vUv.x,.75)*step(.25,vUv.y)),a,o);}`
-const cascaFrag = comum + semTom + luzFrag + /* glsl */ `
+const frenteVert = comum + luzVert + fotoVert + /* glsl */ `
+attribute float aPeso,aBorda,aFirme;varying float vB;
+void main(){vFoto=uv;float g=virado(1.);vB=aBorda;
+vReta=1.-smoothstep(mix(${num(FOTO_ATE[2])},${num(FOTO_ATE[0])},aFirme),mix(${num(FOTO_ATE[3])},${num(FOTO_ATE[1])},aFirme),g);
+vec4 q=pousar(position,aPeso);q.xyz+=normalize(vM)*mix(.14,1.3,vReta*vReta)*length(modelMatrix[0].xyz);
+gl_Position=g<${num(FOTO_ATE[1])}?projectionMatrix*viewMatrix*q:vec4(2.,2.,2.,1.);}`
+const frenteFrag = comum + semTom + luzFrag + fotoFrag + /* glsl */ `
+varying float vB;
+void main(){vec4 t=texture2D(uFoto,vFoto);float a=t.a*vB*vReta*topo();if(a<.004)discard;float o=queimar();
+gl_FragColor=fechar(acender(t.rgb,normalize(vA),26.,.08),a,o);}`
+const cascaFrag = comum + semTom + luzFrag + fotoFrag + /* glsl */ `
 uniform sampler2D uCabelo;varying vec2 vUv;varying float vB;
 void main(){
   vec4 t=texture2D(uCabelo,vUv);vec3 g=normalize(vA);
   // Perto do contorno a casca se desfaz em fios, em vez de terminar em um corte.
-  float nv=dot(normalize(vGiro*g),normalize(vM)),f=v1(vec3(vUv*vec2(620.,170.),0.));
-  float a=t.a*smoothstep(0.,.14,nv+(f-.5)*.16);if(a<.02)discard;float o=queimar();
+  float nv=dot(normalize(vGiro*g),normalize(vM)),f=v1(vec3(vUv*vec2(300.,90.),0.));
+  float a=t.a*smoothstep(0.,.2,nv+(f-.5)*.16)*recorte();if(a<.02)discard;float o=queimar();
   vec3 n=relevo(uCabelo,vUv,g,.02);
   gl_FragColor=fechar(acender(t.rgb,n,14.,.09),a,o);}`
-const fioVert = comum + luzVert + /* glsl */ `
-attribute vec3 aRumo,aCor;attribute float aLado;varying vec3 vCor;varying float vF;
-void main(){vCor=pow(aCor,vec3(2.2));vec4 q=pousar(position,1.);vec3 r=normalize(vGiro*aRumo),l=normalize(cross(r,normalize(vM)));
-q.xyz+=l*aLado*.0036*length(modelMatrix[0].xyz);vF=abs(aLado);gl_Position=projectionMatrix*viewMatrix*q;}`
+/** Miolo da casca, um pouco menor e sem a borda macia: tapa o fundo atrás das mechas. */
+const mioloVert = comum + luzVert + fotoVert + /* glsl */ `
+attribute float aPeso;varying vec2 vUv;
+void main(){vUv=uv;vFoto=naFoto(position);vReta=reta();gl_Position=projectionMatrix*viewMatrix*pousar(position-normal*.02,aPeso);}`
+const mioloFrag = comum + semTom + luzFrag + fotoFrag + /* glsl */ `
+uniform sampler2D uCabelo;varying vec2 vUv;
+void main(){vec4 t=texture2D(uCabelo,vUv);if(t.a*recorte()<.9||dot(t.rgb,vec3(.33))>.1)discard;float o=queimar();gl_FragColor=fechar(acender(t.rgb,normalize(vA),14.,.03),1.,o);}`
+const fioVert = comum + luzVert + fotoVert + /* glsl */ `
+attribute vec3 aRumo,aCor;attribute float aLado;varying vec3 vCor;varying float vF,vLado;
+void main(){vCor=pow(aCor,vec3(2.2));vLado=sign(aLado);vec4 q=pousar(position,1.);vec3 r=normalize(vGiro*aRumo),l=normalize(cross(r,normalize(vM)));
+q.xyz+=l*aLado*.0046*(1.-reta()*smoothstep(${num(1 - (frente.topo + 5) / altura)},${num(1 - (frente.topo + 34) / altura)},naFoto(position).y))*length(modelMatrix[0].xyz);vF=abs(aLado);gl_Position=projectionMatrix*viewMatrix*q;}`
 const fioFrag = comum + semTom + luzFrag + /* glsl */ `
-varying vec3 vCor;varying float vF;
-void main(){float o=queimar();gl_FragColor=fechar(acender(vCor,normalize(vA),14.,.05),1.,o);}`
+varying vec3 vCor;varying float vF,vLado;
+void main(){float o=queimar();gl_FragColor=fechar(acender(vCor,normalize(vA),14.,.05),smoothstep(1.,.2,abs(vLado))*smoothstep(.12,.5,vF)*.8,o);}`
 const pontosVert = comum + semTom + /* glsl */ `
 uniform float uPensar,uTamanho,uEscala,uSumir,uFormar;
 attribute float aPeso,aSorte;attribute vec3 aCerebro,aCor;varying vec3 vCor;varying float vF;
@@ -293,11 +389,14 @@ export async function montar(uniforms, celular) {
   Object.assign(uniforms, { uPele: { value: texPele }, uCabelo: { value: texCabelo }, uForca: { value: CONTORNO.forca }, uEsquerda: { value: new THREE.Vector3(...CONTORNO.esquerda) }, uDireita: { value: new THREE.Vector3(...CONTORNO.direita) }, uPivo: { value: new THREE.Vector3(...NUCA) } })
   const { g: corpo, raios } = lerMalha(malhaBruta, celular)
   const casca = lerCabelo(raios, celular)
+  const [frenteBruta, texFoto] = await Promise.all([baixar('/models/eu-frente.bin'), imagem('eu-frente')])
+  Object.assign(texFoto, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 })
+  Object.assign(uniforms, { uFoto: { value: texFoto }, uLonge: { value: LONGE[+celular] } })
   const [fotoPele, fotoCabelo] = [lerFoto(texPele.image, 4), lerFoto(texCabelo.image, 2)]
   const retrato = new THREE.Group()
-  const partes = [[corpo, peleVert, peleFrag, true], [casca, peleVert, cascaFrag, true], [pentear(casca, fotoCabelo, celular ? 5000 : 14000), fioVert, fioFrag, false]]
+  const partes = [[corpo, peleVert, peleFrag, true], [casca, mioloVert, mioloFrag, true], [casca, peleVert, cascaFrag, true], [pentear(casca, fotoCabelo, celular ? 5000 : 14000), fioVert, fioFrag, false], [lerFrente(frenteBruta, lerFoto(texFoto.image, frente.passo), celular), frenteVert, frenteFrag, true]]
   partes.forEach(([g, vertexShader, fragmentShader, transparent], i) => {
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, side: transparent ? THREE.FrontSide : THREE.DoubleSide }))
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: transparent, side: transparent ? THREE.FrontSide : THREE.DoubleSide }))
     m.renderOrder = 1 + i * 0.1
     m.frustumCulled = false
     retrato.add(m)

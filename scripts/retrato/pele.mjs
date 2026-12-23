@@ -21,7 +21,7 @@ const mascara = () => { const m = new Uint8Array(W * H); for (const f of fs) for
 const linha = (pts, y) => { y -= TOPO; if (y <= pts[0][1]) return pts[0][0]; for (let i = 1; i < pts.length; i++) if (y <= pts[i][1]) return pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * (y - pts[i - 1][1]) / (pts[i][1] - pts[i - 1][1]); return pts.at(-1)[0] }
 const PE = [[217, 565], [213, 600], [211, 640], [212, 680], [216, 710], [221, 735], [230, 755], [241, 775], [255, 800]], PD = [[529, 606], [515, 622], [503, 635], [499, 650], [494, 680], [489, 720], [487, 760], [487, 800]]
 // o pescoço fica mais longe que o maxilar: na câmera do site ele escaparia um pouco para fora
-const folga = (y, lado) => 6 * Math.exp(-(((y - TOPO - (lado ? 645 : 605)) / 36) ** 2))
+const folga = (y, lado) => 5 * Math.exp(-(((y - TOPO - (lado ? 645 : 605)) / 75) ** 2))
 const foto = (y, lado) => { if (y - TOPO > (lado ? 604 : 564)) return linha(lado ? PD : PE, y) + (lado ? -1 : 1) * folga(y, lado); if (lado) { for (let x = W - 1; x > 400; x--) if (al[y * W + x] > .5) return x + 1 } else for (let x = 0; x < 400; x++) if (al[y * W + x] > .5) return x; return null }
 const suave = (a, r) => a.map((_, i) => { let s = 0, w = 0; for (let k = -r; k <= r; k++) if (a[i + k] != null) { s += a[i + k]; w++ } return w ? s / w : 0 })
 // alisa o deslocamento ao longo da malha: o contorno fica, os vincos somem
@@ -57,7 +57,7 @@ const NE = [[226, 470], [218, 530], [214, 590], ...PE.slice(2)], ND = [[532, 470
 const nuca = () => { const soPescoco = fs.filter((f) => f.v.every((v) => cabeca[v * 3 + 1] < -3.5 && cabeca[v * 3 + 2] < 4 && !orelha[v])), e = new Set(soPescoco.flatMap((f) => f.v))
   for (let it = 0; it < 8; it++) { const m = new Uint8Array(W * H); for (const f of soPescoco) for (let i = 1; i < f.v.length - 1; i++) triangulo(P[f.v[0]], P[f.v[i]], P[f.v[i + 1]], W, H, (k) => { m[k] = 1 })
     for (const lado of [0, 1]) { const dx = Array(H).fill(null), xm = Array(H).fill(null); for (let y = 470 + TOPO; y < H; y++) { let x = lado ? W - 1 : 0; while (x >= 0 && x < W && !m[y * W + x]) x += lado ? -1 : 1; if (x < 0 || x >= W) continue; xm[y] = x + lado; dx[y] = cl(linha(lado ? ND : NE, y) + (lado ? -1 : 1) * folga(y, lado) - xm[y], -14, 14) * ss(525 + TOPO, 585 + TOPO, y) }
-      const D = suave(dx, 5), L = suave(xm, 3); if (it === 7) console.log('nuca', dx.filter((_, y) => y % 25 === 0 && y > 530).map((v) => v?.toFixed(1)).join(' '))
+      const D = suave(dx, 9), L = suave(xm, 5); if (it === 7) console.log('nuca', dx.filter((_, y) => y % 25 === 0 && y > 530).map((v) => v?.toFixed(1)).join(' '))
       for (const i of e) { const y = cl(Math.round(P[i][1]), 0, H - 1); if (xm[y] == null || (lado ? P[i][0] < 370 : P[i][0] >= 370)) continue; P[i][0] += D[y] * Math.exp(-((Math.max(0, lado ? L[y] - P[i][0] : P[i][0] - L[y]) / 40) ** 2)) * ss(-3.5, -5, cabeca[i * 3 + 1]) * .8 } } } }
 lados(6); alisar(6)
 // linha do queixo: aproxima o contorno da malha do que se vê na foto, por ângulo

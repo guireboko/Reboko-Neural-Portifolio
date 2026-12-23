@@ -28,25 +28,35 @@ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Buffe
 const ao = new Float32Array(N), DR = Array.from({ length: 56 }, (_, i) => { const y = 1 - 2 * (i + .5) / 56, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * r, y, Math.sin(a) * r] })
 for (let i = 0; i < N; i++) { const n = [0, 1, 2].map((e) => nor[i * 3 + e]); let s = 0, w = 0; for (const d of DR) { const c = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]; if (c < .08) continue; w += c; raio.origin.set(X[i][0] + n[0] * .04, X[i][1] + n[1] * .04, X[i][2] + n[2] * .04); raio.direction.set(...d); const h = bvh.raycastFirst(raio, THREE.DoubleSide); if (!h || h.distance > 9) s += c; else s += c * ss(1, 9, h.distance) * .6 } ao[i] = s / w }
 const frente = (n, p) => { const q = desproj(...p), l = Math.hypot(...q); return -(n[0] * q[0] + n[1] * q[1] + n[2] * q[2]) / l }
-const peso = (n, p) => { const x = Math.round(p[0] - .5), y = Math.round(p[1] - .5); if (x < 3 || y < 3 || x >= W - 3 || y >= H - 2) return 0; const k = y * W + x; const vis = p[2] - Zm[k] < .55 + .9 * ss(.6, .1, frente(n, p)) ? 1 : 0; const m = Math.min(1e8, Zm[Math.max(0, k - 9 * W)], Zm[k], Zm[Math.max(0, k - 5 * W)]), atras = p[2] - m > .8 && p[1] > TOPO + 560; return vis * ss(.2, .48, frente(n, p)) * pw0[k] * (atras ? ss(3, 20, degrau[k]) : 1) }
+// entre os lábios e na beira das narinas vale sempre a foto: a dobra da malha riscaria uma linha
+const dobra = ([u, v]) => (Math.abs(u - 386) < 66 && Math.abs(v - TOPO - 602) < 17) || (Math.abs(u - 396) < 60 && Math.abs(v - TOPO - 514) < 20)
+const peso = (n, p) => { const x = Math.round(p[0] - .5), y = Math.round(p[1] - .5); if (x < 3 || y < 3 || x >= W - 3 || y >= H - 2) return 0; const k = y * W + x; if (dobra(p) && p[2] - Zm[k] < 1.5) return ss(-.35, .1, frente(n, p)); const vis = p[2] - Zm[k] < .55 + .9 * ss(.6, .1, frente(n, p)) ? 1 : 0; const m = Math.min(1e8, Zm[Math.max(0, k - 9 * W)], Zm[k], Zm[Math.max(0, k - 5 * W)]), atras = p[2] - m > .8 && p[1] > TOPO + 560; return vis * ss(.2, .48, frente(n, p)) * pw0[k] * (atras ? ss(3, 20, degrau[k]) : 1) }
 // ---- preenchimento por vértice: o que a foto não vê herda a cor dos vizinhos, com a sombra do lugar
 const viz = Array.from({ length: N }, () => new Set()); for (const f of fs) f.v.forEach((v, i) => { const b = f.v[(i + 1) % f.v.length]; viz[v].add(b); viz[b].add(v) })
 const vw = new Float32Array(N), vc = Array.from({ length: N }, (_, i) => { vw[i] = peso([0, 1, 2].map((e) => nor[i * 3 + e]), pts[i]); if (ao[i] < .12) vw[i] = Math.min(.4, vw[i]); const k = cl(Math.round(pts[i][1]), 0, H - 1) * W + cl(Math.round(pts[i][0]), 0, W - 1); return vw[i] > .5 ? media.map((m) => m[k]) : [178, 128, 102] })
-const ordem = [...Array(N).keys()]; for (let k = 0; k < 900; k++) { for (const i of k % 2 ? ordem : [...ordem].reverse()) if (vw[i] <= .5 && viz[i].size) { const s = [0, 0, 0]; for (const j of viz[i]) for (let e = 0; e < 3; e++) s[e] += vc[j][e]; for (let e = 0; e < 3; e++) vc[i][e] = s[e] / viz[i].size } }
 const sombra = Float32Array.from(ao, (a, i) => mix(pts[i][6] > .3 ? .5 : .38, 1, ss(.0, .62, a)))
+// a cor vista já traz a sombra do seu lugar: tira antes de espalhar, para não escurecer duas vezes
+for (let i = 0; i < N; i++) if (vw[i] > .5 && !pts[i][6]) vc[i] = vc[i].map((v) => v / Math.max(.7, mix(1, sombra[i], .85)))
+const ordem = [...Array(N).keys()]; for (let k = 0; k < 900; k++) { for (const i of k % 2 ? ordem : [...ordem].reverse()) if (vw[i] <= .5 && viz[i].size) { const s = [0, 0, 0]; for (const j of viz[i]) for (let e = 0; e < 3; e++) s[e] += vc[j][e]; for (let e = 0; e < 3; e++) vc[i][e] = s[e] / viz[i].size } }
+// quão longe do que a foto viu: a sombra do queixo e a barba entram aos poucos
+const escondido = Float32Array.from(vw, (w) => (w > .5 ? 0 : 1)); for (let k = 0; k < 80; k++) { const a = Float32Array.from(escondido); for (let i = 0; i < N; i++) if (viz[i].size && vw[i] <= .5) { let s = 0; for (const j of viz[i]) s += a[j]; escondido[i] = s / viz[i].size } }
 // por baixo do cabelo o couro é escuro, para nenhuma fresta entre os fios mostrar pele
-const couro = pts.map((p, i) => { const q = X[i].map((v, e) => v - cab.C[e]), h = [0, 1, 2].map((c) => M[0][c] * q[0] + M[1][c] * q[1] + M[2][c] * q[2]), a = Math.atan2(h[0], h[2]), e = Math.atan2(h[1], Math.hypot(h[0], h[2])) * 180 / Math.PI; if (e < cab.E0 || p[6] > .1) return 0; const lado = ss(55, 72, Math.abs(a) * 180 / Math.PI); return ss(mix(1.1, .3, lado), mix(2, 1.5, lado), cab.dl[cl(Math.round((e - cab.E0) / (cab.E1 - cab.E0) * (cab.NE - 1)), 0, cab.NE - 1) * cab.NA + cl(Math.round((a + Math.PI) / 2 / Math.PI * (cab.NA - 1)), 0, cab.NA - 1)]) })
+const couro = pts.map((p, i) => { const q = X[i].map((v, e) => v - cab.C[e]), h = [0, 1, 2].map((c) => M[0][c] * q[0] + M[1][c] * q[1] + M[2][c] * q[2]), a = Math.atan2(h[0], h[2]), e = Math.atan2(h[1], Math.hypot(h[0], h[2])) * 180 / Math.PI; if (e < cab.E0 || (p[6] > .1 && Math.abs(p[3]) > 7.7)) return 0; const lado = ss(55, 72, Math.abs(a) * 180 / Math.PI); return mix(1, .9, lado) * ss(mix(1.1, -1.2, lado), mix(2, 2, lado), cab.dl[cl(Math.round((e - cab.E0) / (cab.E1 - cab.E0) * (cab.NE - 1)), 0, cab.NE - 1) * cab.NA + cl(Math.round((a + Math.PI) / 2 / Math.PI * (cab.NA - 1)), 0, cab.NA - 1)]) })
 const aoRef = Float32Array.from(sombra); console.log('vértices vistos', vw.filter((v) => v > .5).length, 'de', N)
 // ---- pintura
 const img = new Float32Array(T * T * 4), feito = new Uint8Array(T * T)
 const uvA = (f, t) => (f.c ? [FACE + 4 + t[0] * (COSTAS - 8), 4 + (1 - t[1]) * (COSTAS - 8)] : [4 + t[0] * (FACE - 8), 4 + (1 - t[1]) * (FACE - 8)])
+const h1 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s) }, n2 = (x, y) => { const i = Math.floor(x), j = Math.floor(y); return mix(mix(h1(i, j), h1(i + 1, j), x - i), mix(h1(i, j + 1), h1(i + 1, j + 1), x - i), y - j) }
+/** Fios curtos e deitados, na escala da barba e do degradê. */
+const grao = (x, y) => n2(x / 1.7, y / 4) * .6 + n2(x / 3 + 50, y / 2 + 9) * .4
 const pp = (v, a, n) => { const t = ((v % (2 * n)) + 2 * n) % (2 * n); return a + (t > n ? 2 * n - t : t) }
 for (const f of fs) { const A = f.t.map((t) => uvA(f, t)); for (let i = 1; i < f.v.length - 1; i++) { const [a, b, c] = [0, i, i + 1], [p, q, r] = [a, b, c].map((k) => f.v[k])
   triangulo(A[a], A[b], A[c], T, T, (k, u, v, t, x, y) => {
     const P = [0, 1, 2].map((e) => u * pts[p][e] + v * pts[q][e] + t * pts[r][e]), n = [0, 1, 2].map((e) => u * nor[p * 3 + e] + v * nor[q * 3 + e] + t * nor[r * 3 + e]), l = Math.hypot(...n) || 1
     let w = peso(n.map((v) => v / l), P); const esc = u * ao[p] + v * ao[q] + t * ao[r], som = u * aoRef[p] + v * aoRef[q] + t * aoRef[r]; 
+    const Yc = u * pts[p][4] + v * pts[q][4] + t * pts[r][4], Zc = u * pts[p][5] + v * pts[q][5] + t * pts[r][5], ny = n[1] / l, longe = ss(.2, .75, u * escondido[p] + v * escondido[q] + t * escondido[r]), baixo = mix(1, .58, ss(.15, -.6, ny) * ss(-2.5, -4.5, Yc) * longe), barba = longe * ss(-3, -5, Yc) * ss(-10.5, -8.5, Yc) * ss(1, 3.5, Zc)
     const cx = pp(x * .5, 232, 90), cy = pp(y * .5, 440 + TOPO, 90), ck = Math.round(cy) * W + Math.round(cx)
-    for (let e = 0; e < 3; e++) { const fill = (u * vc[p][e] + v * vc[q][e] + t * vc[r][e]) * mix(1, som, .85), hp = cl(cubica(pele, 3, cx, cy, e) - baixa[e][ck], -7, 7); const foto = w > 0 ? cl(cubica(pele, 3, P[0], P[1], e), 0, 255) : 0; const c = u * couro[p] + v * couro[q] + t * couro[r]; img[k * 4 + e] = mix(mix(fill + hp * .8 * som, [36, 28, 24][e] + hp, c), foto, w) }
+    for (let e = 0; e < 3; e++) { const fill = (u * vc[p][e] + v * vc[q][e] + t * vc[r][e]) * mix(1, som, .85), hp = cl(cubica(pele, 3, cx, cy, e) - baixa[e][ck], -7, 7); const foto = w > 0 ? cl(cubica(pele, 3, P[0], P[1], e), 0, 255) : 0; const c0 = u * couro[p] + v * couro[q] + t * couro[r], c = c0 * mix(1, .55 + .9 * grao(x, y), ss(1, .6, c0)); img[k * 4 + e] = mix(mix((fill + hp * .8 * som) * baixo * (1 - barba * [.2, .2, .19][e] * ss(.45, .85, grao(x + 700, y))), [36, 28, 24][e] + hp, c), foto, w) }
     img[k * 4 + 3] = 1; feito[k] = 1 }, .5) } }
 // ---- olhos: um pedaço de esfera atrás das pálpebras, com a própria foto; e o escuro entre os lábios
 const partes = { pos: [], uv: [], nor: [], w: [], i: [] }, novo = new Map()
@@ -60,6 +70,8 @@ const fotoEm = (u, v) => [0, 1, 2].map((e) => cl(cubica(pele, 3, u, v, e), 0, 25
 const olhoCentro = [[-2.8, 3.45, 7.95], [2.8, 3.4, 7.95]]
 olhoCentro.forEach((c, n) => { const C = cam(c), R = 1.42, p = proj(C), rx = 47, ry = 24; remendo([p[0] - rx, p[1] - ry, p[0] + rx, p[1] + ry], [FACE + n * 260, COSTAS + 4, 252, 140], (u, v) => { const d = desproj(u, v, 1), a = d.reduce((s, q) => s + q * q, 0), b = d.reduce((s, q, e) => s + q * C[e], 0), k = C.reduce((s, q) => s + q * q, 0) - R * R, D = Math.max(0, b * b - a * k), t = (b - Math.sqrt(D)) / a, X = d.map((q) => q * t); return [t, X.map((q, e) => (q - C[e]) / R)] }, fotoEm) })
 { const m = Z[(568 + TOPO) * W + 385]; remendo([316, 584 + TOPO, 456, 622 + TOPO], [FACE, COSTAS + 160, 280, 76], (u) => [m + .9 + ((u - 386) / 60) ** 2 * 1.1, [0, 0, 1]], fotoEm) }
+// fundo das narinas: escuro quente no lugar do vazio
+{ const zs = borrar(Float32Array.from(Z, (z) => Math.min(z, 80)), 3); remendo([354, 502 + TOPO, 438, 528 + TOPO], [FACE, COSTAS + 260, 120, 40], (u, v) => [zs[Math.round(v) * W + Math.round(u)] + .6, [0, 0, 1]], () => [66, 36, 29]) }
 const nPele = partes.pos.length, iPele = partes.i.length
 // ---- camisa: relevo próprio, que continua por trás do pescoço
 const PX = 8, YC = TOPO + 480, TY = FACE + 4, TH = T - TY - 4, TX = T - 8, fora = dist((i) => al[i] < .5), gw = W / PX + 1, gh = Math.floor((H - YC) / PX) + 2, b0 = partes.pos.length

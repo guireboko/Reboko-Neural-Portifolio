@@ -16,6 +16,7 @@ const guardado = {
   ler: () => { try { return localStorage.getItem('lingua') } catch { return null } },
   gravar: (id) => { try { localStorage.setItem('lingua', id) } catch { /* a escolha vale só nesta visita */ } },
 }
+if (temWebgl) { preload('/models/eu-frente.webp', { as: 'image', crossOrigin: 'anonymous' }); preload('/models/eu-frente.bin', { as: 'fetch', crossOrigin: 'anonymous' }) }
 const TITULO = { pt: 'Guilherme Rebouças | Desenvolvedor e Segurança da Informação', en: 'Guilherme Rebouças | Developer and Information Security' }
 
 const usarMidia = (consulta) => {
