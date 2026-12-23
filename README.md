@@ -1,130 +1,43 @@
-# Reboko Neural Portfolio
+# Portfólio 3D de Guilherme Rebouças
 
-Portfólio interativo em React que representa a minha mente criativa como um ambiente neural 3D. A proposta é mostrar projetos, habilidades e experiências de forma cinematográfica, unindo desenvolvimento web, inteligência artificial, design e narrativa visual.
+**No ar: <https://reboko-neural-portifolio.vercel.app>**
 
-## Conceito
+[![Abertura do site: o nome Guilherme Rebouças ao lado do retrato dele em 3D, sobre um céu de estrelas](public/previa.jpg)](https://reboko-neural-portifolio.vercel.app)
 
-A experiência principal do site é baseada na ideia de entrar na mente do desenvolvedor.
+A pessoa entra na minha mente: o retrato se desfaz em pontos, os pontos formam um cérebro e em volta dele aparecem seis planetas, cada um com uma parte do portfólio. Dá para escolher um planeta ou fazer a viagem guiada por todos.
 
-O usuário acessa o portfólio, vê uma cena neural em 3D e é convidado a explorar as áreas do cérebro digital. Cada área representa uma parte importante da trajetória: projetos, habilidades, experiência, forma de trabalhar com IA e contato.
+## O que tem aqui
 
-A evolução planejada é transformar essa cena inicial em uma animação mais avançada, com:
+- Retrato em relevo 3D, feito a partir de uma foto.
+- Planetas, nebulosa e anéis desenhados por shaders, sem imagens prontas.
+- Português e inglês.
+- Navegação por teclado e respeito a quem prefere menos movimento.
+- O 3D vem em um arquivo separado do texto. Em placa de vídeo fraca a nitidez diminui sozinha, e sem WebGL o conteúdo inteiro aparece em texto.
 
-- avatar 3D representando Reboko;
-- luz entrando pelo olho do avatar;
-- câmera viajando para dentro da cabeça;
-- cérebro interativo funcionando como hub do portfólio;
-- projetos surgindo como memórias ou conexões neurais.
+Feito com React, Vite, Three.js, React Three Fiber e Drei.
 
-## Objetivo do projeto
+## Rodar no computador
 
-Este projeto foi criado para demonstrar:
-
-- capacidade de desenvolver interfaces modernas;
-- domínio de React e ecossistema front-end;
-- criatividade em UX/UI;
-- uso prático de IA no processo de criação;
-- organização de projetos reais em portfólio;
-- visão de produto e apresentação profissional.
-
-## Stack
-
-- React
-- Vite
-- Three.js
-- React Three Fiber
-- Drei
-- Framer Motion
-- Lucide React
-- CSS moderno
-
-## Projetos destacados
-
-### thIAgo — Assistente Virtual de Gestão de Acessos
-
-Assistente virtual especializado em IAM SAP, criado para apoiar analistas na resolução de chamados com base em documentação interna e histórico de atendimentos.
-
-### Reboko Yupoo API — Catálogo Integrado
-
-Base reutilizável para catálogos conectados ao Yupoo, com layout moderno, filtros, paginação e estrutura preparada para diferentes vendedores.
-
-## Estrutura do projeto
-
-```txt
-reboko-neural-portfolio/
-├── public/
-│   ├── models/
-│   └── textures/
-├── src/
-│   ├── components/
-│   │   ├── sections/
-│   │   ├── three/
-│   │   └── ui/
-│   ├── data/
-│   ├── styles/
-│   ├── App.jsx
-│   └── main.jsx
-├── index.html
-├── package.json
-├── vite.config.js
-└── README.md
-```
-
-## Como rodar localmente
+Precisa do Node.js 22.12 ou mais novo.
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-Depois, abra o endereço exibido no terminal.
+`npm run build` gera a versão final em `dist/`, e `npm run preview` abre essa versão.
 
-## Como gerar build
+## Onde fica cada coisa
 
-```bash
-npm run build
-```
-
-## Roadmap
-
-### Fase 1 — Base visual
-
-- [x] Estrutura inicial em React
-- [x] Identidade visual escura e tecnológica
-- [x] Seções principais do portfólio
-- [x] Cards de projetos
-- [x] Cena neural 3D inicial
-
-### Fase 2 — Portfólio personalizável
-
-- [ ] Substituir links de GitHub e LinkedIn
-- [ ] Adicionar foto ou avatar real
-- [ ] Adicionar mais projetos
-- [ ] Criar página individual para cada projeto
-- [ ] Adicionar currículo para download
-
-### Fase 3 — Experiência 3D avançada
-
-- [ ] Adicionar modelo 3D de avatar
-- [ ] Criar animação da luz entrando no olho
-- [ ] Criar transição de câmera para dentro da cabeça
-- [ ] Criar cérebro 3D interativo
-- [ ] Conectar regiões do cérebro às seções do site
-
-### Fase 4 — Polimento profissional
-
-- [ ] Otimizar performance da cena 3D
-- [ ] Melhorar responsividade mobile
-- [ ] Adicionar loading screen cinematográfica
-- [ ] Configurar SEO
-- [ ] Fazer deploy na Vercel
-
-## Identidade narrativa
-
-Frase central do projeto:
-
-> Eu não apenas uso IA. Eu trabalho junto com IA para planejar, desenvolver, documentar e entregar soluções reais.
+| Caminho | O que é |
+| --- | --- |
+| `src/App.jsx` | Telas, navegação, viagem guiada e a versão em texto |
+| `src/cosmos/` | Cena 3D: câmera, planetas, estrelas e shaders |
+| `src/eu/` | Retrato e cérebro em pontos |
+| `src/data/textos.js` | Todos os textos, em português e inglês |
+| `src/data/cosmos.js` | Planetas: cores, tamanhos e posições |
+| `src/styles/cosmos.css` | Estilos |
 
 ## Licença
 
-Este projeto é uma base pessoal de portfólio. Adapte livremente para fins educacionais e profissionais.
+Este projeto é uma base pessoal de portfólio. Adapte livremente para fins educacionais e profissionais. Os materiais de terceiros estão em [CREDITOS.md](CREDITOS.md).
