@@ -16,6 +16,9 @@ const LENTE = 0.9
 /** De frente quem aparece é a própria foto, em relevo. Ela some entre estes ângulos (graus) e deixa a cabeça inteira; o segundo par é onde o relevo esticaria. */
 const FOTO_ATE = [4.5, 10, 3.3, 5.6]
 
+/** Até o primeiro ângulo o rosto termina no fio da barba, como na foto; no segundo já se vê o maxilar inteiro. */
+const MAXILAR = [6, 14]
+
 const baixar = async (endereco) => {
   const r = await fetch(endereco)
   if (!r.ok) throw new Error(`${endereco}: ${r.status}`)
@@ -325,12 +328,13 @@ vec3 relevo(sampler2D t,vec2 u,vec3 n,float k){
   vec3 px=dFdx(vL),py=dFdy(vL),a=cross(py,n),b=cross(n,px);float e=dot(px,a);
   vec3 g=(a*d.x+b*d.y)*sign(e);return normalize(max(abs(e),1e-9)*n-g);}`
 const peleVert = comum + luzVert + fotoVert + /* glsl */ `
-attribute float aPeso,aBorda;varying vec2 vUv;varying float vB;
-void main(){vUv=uv;vB=aBorda;vFoto=naFoto(position);vReta=reta();gl_Position=projectionMatrix*viewMatrix*pousar(position,aPeso);}`
+attribute float aPeso,aBorda;varying vec2 vUv;varying float vB,vVira;
+void main(){vUv=uv;vB=aBorda;vFoto=naFoto(position);vReta=reta();vVira=smoothstep(${num(MAXILAR[0])},${num(MAXILAR[1])},virado(1.));gl_Position=projectionMatrix*viewMatrix*pousar(position,aPeso);}`
 const peleFrag = comum + semTom + luzFrag + fotoFrag + pintarPiscada(altura) + /* glsl */ `
-uniform sampler2D uPele;varying vec2 vUv;varying float vB;
+uniform sampler2D uPele;varying vec2 vUv;varying float vB,vVira;
 void main(){
-  vec4 t=texture2D(uPele,vUv);float a=t.a*vB;if(vUv.y>.25)a*=recorte();if(a<.012)discard;float o=queimar();
+  vec4 t=texture2D(uPele,vUv);float a=t.a*vB;
+  if(vUv.y>.25)a=vB*recorte()*smoothstep(mix(.86,.02,vVira),mix(1.,.3,vVira),t.a);if(a<.012)discard;float o=queimar();
   vec3 n=relevo(uPele,vUv,normalize(vA),.006);
   gl_FragColor=fechar(vUv.y>.25?piscada(acender(t.rgb,n,26.,.16*step(vUv.x,.75)),vFoto):acender(t.rgb,n,26.,0.),a,o);}`
 const frenteVert = comum + luzVert + fotoVert + /* glsl */ `
@@ -358,7 +362,10 @@ attribute float aPeso;varying vec2 vUv;
 void main(){vUv=uv;vFoto=naFoto(position);vReta=reta();gl_Position=projectionMatrix*viewMatrix*pousar(position-normal*.02,aPeso);}`
 const mioloFrag = comum + semTom + luzFrag + fotoFrag + /* glsl */ `
 uniform sampler2D uCabelo;varying vec2 vUv;
-void main(){vec4 t=texture2D(uCabelo,vUv);if(t.a*recorte()<.9||dot(t.rgb,vec3(.33))>.1)discard;float o=queimar();gl_FragColor=fechar(acender(t.rgb,normalize(vA),14.,.03),1.,o);}`
+void main(){vec4 t=texture2D(uCabelo,vUv);float o=queimar();
+// Por dentro ele é só sombra: é o que se vê entre a testa e a franja com a cabeça virada.
+if(!gl_FrontFacing){if(t.a*recorte()<.5)discard;gl_FragColor=fechar(min(t.rgb*.4,vec3(.012,.009,.008)),1.,o);return;}
+if(t.a*recorte()<.9||dot(t.rgb,vec3(.33))>.1)discard;gl_FragColor=fechar(acender(t.rgb,normalize(vA),14.,.03),1.,o);}`
 const fioVert = comum + luzVert + fotoVert + /* glsl */ `
 attribute vec3 aRumo,aCor;attribute float aLado;varying vec3 vCor;varying float vF,vLado;
 void main(){vCor=pow(aCor,vec3(2.2));vLado=sign(aLado);vec4 q=pousar(position,1.);vec3 r=normalize(vGiro*aRumo),l=normalize(cross(r,normalize(vM)));
@@ -410,7 +417,7 @@ export async function montar(uniforms, celular) {
   const retrato = new THREE.Group()
   const partes = [[corpo, peleVert, peleFrag, true], [casca, mioloVert, mioloFrag, true], [casca, peleVert, cascaFrag, true], [pentear(casca, fotoCabelo, celular ? 5000 : 14000), fioVert, fioFrag, false], [lerFrente(frenteBruta, lerFoto(texFoto.image, frente.passo), celular), frenteVert, frenteFrag, true]]
   partes.forEach(([g, vertexShader, fragmentShader, transparent], i) => {
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: transparent, side: transparent ? THREE.FrontSide : THREE.DoubleSide }))
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: transparent, side: transparent && vertexShader !== mioloVert ? THREE.FrontSide : THREE.DoubleSide }))
     m.renderOrder = 1 + i * 0.1
     m.frustumCulled = false
     retrato.add(m)

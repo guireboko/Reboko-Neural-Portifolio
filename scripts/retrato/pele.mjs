@@ -17,12 +17,10 @@ const normais = () => {
   return n
 }
 const mascara = () => { const m = new Uint8Array(W * H); for (const f of fs) for (let i = 1; i < f.v.length - 1; i++) triangulo(P[f.v[0]], P[f.v[i]], P[f.v[i + 1]], W, H, (k) => { m[k] = 1 }); return m }
-// contorno da foto por linha; do maxilar para baixo o pescoço encosta na camisa, então é traçado à mão
-const linha = (pts, y) => { y -= TOPO; if (y <= pts[0][1]) return pts[0][0]; for (let i = 1; i < pts.length; i++) if (y <= pts[i][1]) return pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * (y - pts[i - 1][1]) / (pts[i][1] - pts[i - 1][1]); return pts.at(-1)[0] }
-const PE = [[217, 565], [213, 600], [211, 640], [212, 680], [216, 710], [221, 735], [230, 755], [241, 775], [255, 800]], PD = [[529, 606], [515, 622], [503, 635], [499, 650], [494, 680], [489, 720], [487, 760], [487, 800]]
-// o pescoço fica mais longe que o maxilar: na câmera do site ele escaparia um pouco para fora
-const folga = () => -10
-const foto = (y, lado) => { if (y - TOPO > (lado ? 604 : 564)) return linha(lado ? PD : PE, y) + (lado ? -1 : 1) * folga(y, lado); if (lado) { for (let x = W - 1; x > 400; x--) if (al[y * W + x] > .5) return x + 1 } else for (let x = 0; x < 400; x++) if (al[y * W + x] > .5) return x; return null }
+// contorno da foto por linha; do maxilar para baixo o pescoço encosta na camisa
+/** Do canto do maxilar para baixo a foto mostra o pescoço; o maxilar continua por dentro dele, arredondando para o queixo. */
+const canto = (y, lado) => { const t = y - TOPO - (lado ? 604 : 564), q = Math.min(t, 85); return lado ? 529 - q * .35 - q * q / 220 - (t - q) * .5 : 214 + q * .2 + q * q / 200 + (t - q) * .5 }
+const foto = (y, lado) => { if (y - TOPO > (lado ? 604 : 564)) return canto(y, lado); if (lado) { for (let x = W - 1; x > 400; x--) if (al[y * W + x] > .5) return x + 1 } else for (let x = 0; x < 400; x++) if (al[y * W + x] > .5) return x; return null }
 const suave = (a, r) => a.map((_, i) => { let s = 0, w = 0; for (let k = -r; k <= r; k++) if (a[i + k] != null) { s += a[i + k]; w++ } return w ? s / w : 0 })
 // alisa o deslocamento ao longo da malha: o contorno fica, os vincos somem
 const viz = Array.from({ length: N }, () => new Set()); for (const f of fs) f.v.forEach((v, i) => { const b = f.v[(i + 1) % f.v.length]; viz[v].add(b); viz[b].add(v) })
@@ -61,7 +59,7 @@ for (let it = 0; it < 5; it++) {
   const n = normais(), nb = 40, R = Array(nb).fill(null), a0 = .32, a1 = Math.PI - .32
   // a malha vista de frente, só o que está perto da câmera: o queixo contra o pescoço
   for (let i = 0; i < N; i++) if (usa[i] && !orelha[i]) { const x = P[i][0] - O[0], y = P[i][1] - O[1], a = Math.atan2(y, x), r = Math.hypot(x, y), X = desproj(...P[i]), l = Math.hypot(...X), nv = -(n[i * 3] * X[0] + n[i * 3 + 1] * X[1] + n[i * 3 + 2] * X[2]) / l; if (a < a0 || a > a1 || nv < 0 || nv > .35 || r > 260 || r < 90) continue; const Yc = cabeca[i * 3 + 1], Zc = cabeca[i * 3 + 2]; if (Yc < -9.2 || Zc < 2.2 + (-Yc - 5) * .9) continue; const b = Math.floor((a - a0) / (a1 - a0) * nb); R[b] = Math.max(R[b] ?? 0, r) }
-  const dr = R.map((r, b) => { const g = a0 + (b + .5) / nb * (a1 - a0), f = raioFoto(g), alem = 14 * ss(.55, .8, g) * ss(2.88, 2.6, g); return r && f ? f + alem - r : null }), D = suave(mediana(dr, 3).map((v) => (v == null ? null : cl(v, -22, 22))), 3)
+  const dr = R.map((r, b) => { const g = a0 + (b + .5) / nb * (a1 - a0), f = raioFoto(g), alem = 6 * ss(.55, .8, g) * ss(2.88, 2.6, g); return r && f ? f + alem - r : null }), D = suave(mediana(dr, 3).map((v) => (v == null ? null : cl(v, -22, 22))), 3)
   if (it === 0 || it === 4) console.log('queixo dr', dr.map((v) => v?.toFixed(0) ?? '-').join(' '))
   for (let i = 0; i < N; i++) if (usa[i] && !orelha[i]) { const x = P[i][0] - O[0], y = P[i][1] - O[1], a = Math.atan2(y, x), r = Math.hypot(x, y); if (a <= 0) continue; const b = cl((a - a0) / (a1 - a0) * nb - .5, 0, nb - 1), i0 = Math.floor(b), i1 = Math.min(nb - 1, i0 + 1), d = D[i0] + (D[i1] - D[i0]) * (b - i0), rm = (raioFoto(a) ?? 200) - d; const k = Math.exp(-(((r - rm) / (r > rm ? 60 : 38)) ** 2)) * ss(0, .3, Math.min(a, Math.PI - a)) * ss(-10.5, -8.5, cabeca[i * 3 + 1]) * .8; P[i][0] += x / r * d * k; P[i][1] += y / r * d * k }
 }
