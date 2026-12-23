@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import medidas from './medidas.json'
-import { pintarPiscada } from './piscada'
 
 /** Centímetros da foto para unidades da cena. */
 const K = 0.125
@@ -330,23 +329,23 @@ vec3 relevo(sampler2D t,vec2 u,vec3 n,float k){
 const peleVert = comum + luzVert + fotoVert + /* glsl */ `
 attribute float aPeso,aBorda;varying vec2 vUv;varying float vB,vVira;
 void main(){vUv=uv;vB=aBorda;vFoto=naFoto(position);vReta=reta();vVira=smoothstep(${num(MAXILAR[0])},${num(MAXILAR[1])},virado(1.));gl_Position=projectionMatrix*viewMatrix*pousar(position,aPeso);}`
-const peleFrag = comum + semTom + luzFrag + fotoFrag + pintarPiscada(altura) + /* glsl */ `
+const peleFrag = comum + semTom + luzFrag + fotoFrag + /* glsl */ `
 uniform sampler2D uPele;varying vec2 vUv;varying float vB,vVira;
 void main(){
   vec4 t=texture2D(uPele,vUv);float a=t.a*vB;
   if(vUv.y>.25)a=vB*recorte()*smoothstep(mix(.86,.02,vVira),mix(1.,.3,vVira),t.a);if(a<.012)discard;float o=queimar();
   vec3 n=relevo(uPele,vUv,normalize(vA),.006);
-  gl_FragColor=fechar(vUv.y>.25?piscada(acender(t.rgb,n,26.,.16*step(vUv.x,.75)),vFoto):acender(t.rgb,n,26.,0.),a,o);}`
+  gl_FragColor=fechar(acender(t.rgb,n,26.,vUv.y>.25?.16*step(vUv.x,.75):0.),a,o);}`
 const frenteVert = comum + luzVert + fotoVert + /* glsl */ `
 attribute float aPeso,aBorda,aFirme;varying float vB;
 void main(){vFoto=uv;float g=virado(1.);vB=aBorda;
 vReta=1.-smoothstep(mix(${num(FOTO_ATE[2])},${num(FOTO_ATE[0])},aFirme),mix(${num(FOTO_ATE[3])},${num(FOTO_ATE[1])},aFirme),g);
 vec4 q=pousar(position,aPeso);q.xyz+=normalize(vM)*mix(.14,1.3,vReta*vReta)*length(modelMatrix[0].xyz);
 gl_Position=g<${num(FOTO_ATE[1])}?projectionMatrix*viewMatrix*q:vec4(2.,2.,2.,1.);}`
-const frenteFrag = comum + semTom + luzFrag + fotoFrag + pintarPiscada(altura) + /* glsl */ `
+const frenteFrag = comum + semTom + luzFrag + fotoFrag + /* glsl */ `
 varying float vB;
 void main(){vec4 t=texture2D(uFoto,vFoto);float a=t.a*vB*vReta*topo();if(a<.004)discard;float o=queimar();
-gl_FragColor=fechar(piscada(acender(t.rgb,normalize(vA),26.,.08),vFoto),a,o);}`
+gl_FragColor=fechar(acender(t.rgb,normalize(vA),26.,.08),a,o);}`
 const cascaFrag = comum + semTom + luzFrag + fotoFrag + /* glsl */ `
 uniform sampler2D uCabelo;varying vec2 vUv;varying float vB;
 void main(){

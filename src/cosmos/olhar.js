@@ -2,9 +2,9 @@ const GRAU = Math.PI / 180
 
 /** Ajustes de como a cabeça segue o ponteiro. Se o retrato não convencer virado, baixe LADO e ALTO. */
 export const OLHAR = {
-  /** Até onde a cabeça vira para a esquerda e para a direita da tela, ombros incluídos. Chega perto do limite sem bater nele. */
-  LADO: [20 * GRAU, 20 * GRAU],
-  ALTO: 8 * GRAU,
+  /** Até onde a cabeça vira para a esquerda e para a direita da tela, ombros incluídos. Uma foto só de frente não sustenta mais: a partir de uns 11° o queixo entorta. */
+  LADO: [9 * GRAU, 8 * GRAU],
+  ALTO: 5 * GRAU,
   /** Para baixo vai menos: na foto a cabeça já está um pouco inclinada. */
   BAIXO: 0.75,
   /** Com movimento reduzido ela ainda responde ao ponteiro, mas pouco. */
