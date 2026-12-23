@@ -5,7 +5,7 @@ const Q = 'https://guireboko.github.io/quintal/'
 export const textos = {
   pt: {
     chamada: 'Construo sistemas de ponta a ponta e trabalho com gestão de acessos.',
-    apoio: 'Desenvolvedor na SAE, Analista de Segurança da Informação Jr. na Stefanini e autor de oito ferramentas de código aberto.',
+    apoio: 'Desenvolvedor na SAE, Analista de Segurança da Informação Jr. na Stefanini e autor de catorze ferramentas de código aberto.',
     entrar: 'Entrar na minha mente', falar: 'Falar comigo',
     voltarInicio: 'Voltar ao início', voltarMapa: 'Ver o cérebro inteiro', mapa: 'Regiões da mente de Guilherme Rebouças', outros: 'Outras regiões',
     carregando: 'Montando o Guilherme…', sem3d: 'Seu navegador não abriu a versão 3D, então aqui está tudo em texto.', idioma: 'Idioma',
@@ -29,11 +29,12 @@ export const textos = {
         { nome: 'Painéis para decidir', texto: 'Cada público tem sua análise: quanto recebeu, gastou e guardou, e como o sistema está funcionando.' },
         { nome: 'Vários serviços trabalhando juntos', texto: 'Carteira, pagamentos, cadastro, acesso e suporte são serviços separados. A SocialCred conversa com todos e entrega uma tela só.' },
         { nome: 'Como é feita', texto: 'React no navegador, Rust no servidor, PostgreSQL, Redis, Kafka e Docker, com testes automáticos no servidor e nas telas.' }], fim: 'O código é privado, mas conto mais em uma conversa.' },
-      projetos: { nome: 'Projetos', regiao: 'Pré-frontal lateral, planejamento', regiao: 'Pré-frontal lateral, planejamento', titulo: 'O que eu já construí', itens: [
+      projetos: { nome: 'Projetos', regiao: 'Pré-frontal lateral, planejamento', titulo: 'O que eu já construí', itens: [
         { nome: 'ensaio-geral', nota: 'Código aberto', texto: 'Ensaia migrações de PostgreSQL em memória, com linhas nas tabelas, antes de irem para produção. Já rodei com as migrações de seis projetos abertos, entre eles Coder, Lemmy e Mattermost.', link: `${G}/ensaio-geral` },
         { nome: 'cabo-de-guerra', nota: 'Código aberto', texto: 'Mostra no navegador o que o PostgreSQL faz quando duas ou três transações rodam ao mesmo tempo. Comparei o resultado com o PostgreSQL de verdade, da versão 16 à 19.', link: 'https://guireboko.github.io/cabo-de-guerra/' },
         { nome: 'jabuti', nota: 'Código aberto', texto: 'Mostra o que entrou de carona em um pull request, além da mudança principal.', link: `${G}/jabuti` },
-        { nome: 'Mais cinco ferramentas', nota: 'Código aberto', texto: 'saci, lusco-fusco, pirilampo, emenda-soneto e telefone-sem-fio: acessibilidade, correções do ESLint e traduções desatualizadas. As oito têm testes no Linux e no Windows, foram feitas com ajuda de IA e ainda são novas.', link: G },
+        { nome: 'afobado', nota: 'Código aberto', texto: 'Repete uma interação com as respostas do servidor em outra ordem e mostra quando a tela termina errada.', link: `${G}/afobado` },
+        { nome: 'Mais dez ferramentas', nota: 'Código aberto', texto: 'Acessibilidade, botão Voltar, textos que não cabem na tela, abas abertas durante um deploy, testes que falham em certas datas, mudanças em JSON Schema e mais. As catorze têm testes no Linux e no Windows, foram feitas com ajuda de IA e ainda são novas.', link: G },
         { nome: 'Carteira digital e pagamentos', nota: 'SAE', texto: 'Dois serviços: um guarda saldos e cada movimentação; o outro cuida de Pix, boleto e cartão. Rust, PostgreSQL e Kafka.' },
         { nome: 'IA para texto, imagem e áudio', nota: 'SAE', texto: 'Serviços que conversam com contexto, leem documentos por foto e transcrevem áudio, conferindo o resultado antes de passar adiante.' },
         { nome: 'Busca em documentos jurídicos', nota: 'SAE', texto: 'Encontra leis e casos parecidos mesmo quando a pergunta vem em linguagem do dia a dia. Rust, Python e busca semântica.' },
@@ -55,7 +56,7 @@ export const textos = {
   },
   en: {
     chamada: 'I build systems end to end and work in identity and access management.',
-    apoio: 'Developer at SAE, Junior Information Security Analyst at Stefanini and author of eight open source tools.',
+    apoio: 'Developer at SAE, Junior Information Security Analyst at Stefanini and author of fourteen open source tools.',
     entrar: 'Step into my mind', falar: 'Get in touch',
     voltarInicio: 'Back to start', voltarMapa: 'See the whole brain', mapa: "Regions of Guilherme Rebouças's mind", outros: 'Other regions',
     carregando: 'Putting Guilherme together…', sem3d: "Your browser couldn't open the 3D version, so here is everything as text.", idioma: 'Language',
@@ -79,11 +80,12 @@ export const textos = {
         { nome: 'Dashboards for decisions', texto: 'Each audience has its own dashboard: how much was received, spent and saved, and how the system is running.' },
         { nome: 'Many services working together', texto: 'Wallet, payments, registration, access and support are separate services. SocialCred talks to all of them and delivers a single screen.' },
         { nome: 'How it is built', texto: 'React in the browser, Rust on the server, PostgreSQL, Redis, Kafka and Docker, with automated tests on both the server and the screens.' }], fim: 'The code is private, but I can tell you more in a conversation.' },
-      projetos: { nome: 'Projects', regiao: 'Lateral prefrontal, planning', regiao: 'Lateral prefrontal, planning', titulo: "What I've built", itens: [
+      projetos: { nome: 'Projects', regiao: 'Lateral prefrontal, planning', titulo: "What I've built", itens: [
         { nome: 'ensaio-geral', nota: 'Open source', texto: 'Rehearses PostgreSQL migrations in memory, with rows in the tables, before they reach production. I ran it on the migrations of six open source projects, including Coder, Lemmy and Mattermost.', link: `${G}/ensaio-geral` },
         { nome: 'cabo-de-guerra', nota: 'Open source', texto: 'Shows in the browser what PostgreSQL does when two or three transactions run at the same time. I checked its results against real PostgreSQL, versions 16 to 19.', link: 'https://guireboko.github.io/cabo-de-guerra/' },
         { nome: 'jabuti', nota: 'Open source', texto: 'Shows what slipped into a pull request besides its real change.', link: `${G}/jabuti` },
-        { nome: 'Five more tools', nota: 'Open source', texto: 'saci, lusco-fusco, pirilampo, emenda-soneto and telefone-sem-fio: accessibility, ESLint autofixes and outdated translations. All eight have tests on Linux and Windows, were built with AI assistance and are still young.', link: G },
+        { nome: 'afobado', nota: 'Open source', texto: 'Replays an interaction with the server responses in another order and shows when the page ends up wrong.', link: `${G}/afobado` },
+        { nome: 'Ten more tools', nota: 'Open source', texto: 'Accessibility, the Back button, text that does not fit, tabs left open during a deploy, tests that fail on certain dates, JSON Schema changes and more. All fourteen have tests on Linux and Windows, were built with AI assistance and are still young.', link: G },
         { nome: 'Digital wallet and payments', nota: 'SAE', texto: 'Two services: one keeps balances and every transaction; the other handles Pix, boleto (Brazilian bank slips) and cards. Rust, PostgreSQL and Kafka.' },
         { nome: 'AI for text, image and audio', nota: 'SAE', texto: 'Services that hold a conversation in context, read documents from photos and transcribe audio, checking the result before passing it on.' },
         { nome: 'Legal document search', nota: 'SAE', texto: 'Finds laws and similar cases even when the question comes in everyday language. Rust, Python and semantic search.' },
