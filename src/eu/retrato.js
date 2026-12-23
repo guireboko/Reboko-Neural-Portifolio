@@ -19,6 +19,11 @@ const FOTO_ATE = [4.5, 10, 3.3, 5.6]
 /** Até o primeiro ângulo o rosto termina no fio da barba, como na foto; no segundo já se vê o maxilar inteiro. */
 const MAXILAR = [6, 14]
 
+/** Entre estes ângulos (graus) a vista de lado entra por cima; ela é uma foto inteira, com orelha, maxilar e pescoço próprios. */
+const VISTA = [3.5, 7]
+/** Giro da cabeça em que cada vista foi feita: esquerda e direita da tela. */
+const VISTAS = [['esq', -13], ['dir', 13]]
+
 const baixar = async (endereco) => {
   const r = await fetch(endereco)
   if (!r.ok) throw new Error(`${endereco}: ${r.status}`)
@@ -139,6 +144,29 @@ function lerFrente(dados, foto, celular) {
   g.setAttribute('aFirme', new THREE.BufferAttribute(firme, 1, true))
   g.setAttribute('aPeso', new THREE.BufferAttribute(peso, 1, true))
   g.setAttribute('aBorda', new THREE.BufferAttribute(borda, 1, true))
+  g.setIndex(indice)
+  return g
+}
+
+/** Uma vista de lado: folha de pontos que já nasce na forma do modelo naquela pose. */
+function lerVista(dados, { colunas, linhas }, celular) {
+  const n = colunas * linhas
+  const [bruto, normal, peso] = [new Int16Array(dados, 0, n * 3), new Int8Array(dados, n * 6, n * 3), new Uint8Array(dados, n * 9, n)]
+  const [pos, uv, indice] = [new Float32Array(n * 3), new Float32Array(n * 2), []]
+  for (let k = 0; k < n; k++) {
+    const [x, y, z] = [bruto[k * 3] / 8000, bruto[k * 3 + 1] / 8000, bruto[k * 3 + 2] / 8000]
+    // As medidas são as do computador; no celular a câmera fica mais longe e o rosto abre um pouco mais.
+    const abre = (1 - z / LONGE[+celular]) / (1 - z / LONGE[0])
+    pos.set([(x / K + origem[0]) * abre * K - origem[0] * K, (y / K + origem[1]) * abre * K - origem[1] * K, z], k * 3)
+    const [i, j] = [k % colunas, Math.floor(k / colunas)]
+    uv.set([i / (colunas - 1), 1 - j / (linhas - 1)], k * 2)
+    if (i < colunas - 1 && j < linhas - 1) indice.push(k, k + colunas, k + 1, k + 1, k + colunas, k + colunas + 1)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3, true))
+  g.setAttribute('aPeso', new THREE.BufferAttribute(peso, 1, true))
   g.setIndex(indice)
   return g
 }
@@ -302,12 +330,15 @@ float topo(){return smoothstep(${num(1 - (frente.topo + 5) / altura)},${num(1 - 
 float recorte(){return mix(1.,smoothstep(.25,.8,texture2D(uFoto,vFoto).a),vReta*topo());}`
 
 const luzVert = /* glsl */ `
-varying mat3 vGiro,vCena;varying vec3 vL,vA,vM;
+varying mat3 vGiro,vCena;varying vec3 vL,vA,vM;varying float vFica;
+/** Quantos graus a cabeça está virada para a direita da tela, contando de quem olha. */
+float lado(){vec3 c=(modelMatrix*vec4(mover(vec3(0.,.35,.2),1.),1.)).xyz,d=(cameraPosition-c)*(mat3(modelMatrix)*giro(1.));return -degrees(atan(d.x,d.z));}
+float vista(float l){return clamp((l-${num(VISTA[0])})/${num(VISTA[1] - VISTA[0])},0.,1.);}
 /** O estúdio fica preso à direção da câmera, para o retrato em repouso ter exatamente a luz da foto. */
 mat3 estudio(){vec3 d=normalize(cameraPosition-modelMatrix[3].xyz);float a=atan(d.x,d.z),c=cos(a),s=sin(a);return mat3(c,0.,s,0.,1.,0.,-s,0.,c);}
-vec4 pousar(vec3 p,float w){vL=p;vA=normal;mat3 m=mat3(modelMatrix)/length(modelMatrix[0].xyz);vCena=estudio();vGiro=m*giro(w);vec4 q=modelMatrix*vec4(mover(p,w),1.);vM=cameraPosition-q.xyz;return q;}`
+vec4 pousar(vec3 p,float w){vL=p;vFica=1.-smoothstep(.55,.9,vista(abs(lado())));vA=normal;mat3 m=mat3(modelMatrix)/length(modelMatrix[0].xyz);vCena=estudio();vGiro=m*giro(w);vec4 q=modelMatrix*vec4(mover(p,w),1.);vM=cameraPosition-q.xyz;return q;}`
 const luzFrag = /* glsl */ `
-uniform float uSumir,uForca;uniform vec3 uLuz,uEsquerda,uDireita;varying mat3 vGiro,vCena;varying vec3 vL,vA,vM;
+uniform float uSumir,uForca;uniform vec3 uLuz,uEsquerda,uDireita;varying mat3 vGiro,vCena;varying vec3 vL,vA,vM;varying float vFica;
 const vec3 CHAVE=vec3(-.56,.38,.74);
 float difusa(vec3 n){return .42+.9*pow(clamp(dot(n,CHAVE)*.62+.38,0.,1.),1.4);}
 float brilho(vec3 n,vec3 v,float p){return pow(max(dot(n,normalize(CHAVE+v)),0.),p);}
@@ -320,7 +351,8 @@ vec3 acender(vec3 c,vec3 n0,float dureza,float forca){
   float rim=pow(1.-clamp(dot(n,v),0.,1.),2.4);
   return c+(uEsquerda*smoothstep(.1,-.9,n.x)+uDireita*smoothstep(.2,1.,n.x)*.35)*rim*uForca*smoothstep(.01,.3,c.r);}
 float queimar(){float o=onda(vL)-uSumir*1.12+.02;if(uSumir>.001&&o<0.)discard;return o;}
-vec4 fechar(vec3 c,float a,float o){c=semTom(c);if(uSumir>.001)c+=vec3(1.5,.62,.3)*(1.-smoothstep(0.,.05,o))*1.4;return vec4(c,a);}
+/** Quando a vista de lado cobre tudo, o que está embaixo dela some: assim nada sobra para fora do contorno. */
+vec4 fechar(vec3 c,float a,float o){a*=vFica;if(a<.004)discard;c=semTom(c);if(uSumir>.001)c+=vec3(1.5,.62,.3)*(1.-smoothstep(0.,.05,o))*1.4;return vec4(c,a);}
 /** Poros e fios: o claro-escuro fino da própria foto inclina a superfície. */
 float fino(sampler2D t,vec2 u){const vec3 l=vec3(.3,.59,.11);return dot(texture2D(t,u).rgb,l)-dot(texture2D(t,u,3.).rgb,l);}
 vec3 relevo(sampler2D t,vec2 u,vec3 n,float k){
@@ -328,13 +360,15 @@ vec3 relevo(sampler2D t,vec2 u,vec3 n,float k){
   vec3 px=dFdx(vL),py=dFdy(vL),a=cross(py,n),b=cross(n,px);float e=dot(px,a);
   vec3 g=(a*d.x+b*d.y)*sign(e);return normalize(max(abs(e),1e-9)*n-g);}`
 const peleVert = comum + luzVert + fotoVert + /* glsl */ `
-attribute float aPeso,aBorda;varying vec2 vUv;varying float vB,vVira;
-void main(){vUv=uv;vB=aBorda;vFoto=naFoto(position);vReta=reta();vVira=smoothstep(${num(MAXILAR[0])},${num(MAXILAR[1])},virado(1.));gl_Position=projectionMatrix*viewMatrix*pousar(position,aPeso);}`
+attribute float aPeso,aBorda;varying vec2 vUv;varying float vB,vVira,vPescoco;
+void main(){vUv=uv;vB=aBorda;vFoto=naFoto(position);vReta=reta();vVira=smoothstep(${num(MAXILAR[0])},${num(MAXILAR[1])},virado(1.));gl_Position=projectionMatrix*viewMatrix*pousar(position,aPeso);
+// A vista de lado não traz a camisa: a da malha continua. O pescoço sai junto com o rosto, menos no esfumado de baixo.
+vPescoco=mix(1.,vFica,smoothstep(.8,1.,aBorda));vFica=mix(1.,vFica,smoothstep(.3,.8,aPeso));}`
 const peleFrag = comum + semTom + luzFrag + fotoFrag + palpebras(altura) + /* glsl */ `
-uniform sampler2D uPele;varying vec2 vUv;varying float vB,vVira;
+uniform sampler2D uPele;varying vec2 vUv;varying float vB,vVira,vPescoco;
 void main(){
-  vec4 t=texture2D(uPele,vUv);float a=t.a*vB;
-  if(vUv.y>.25)a=vB*recorte()*smoothstep(mix(.86,.02,vVira),mix(1.,.3,vVira),t.a);if(a<.012)discard;float o=queimar();
+  vec4 t=texture2D(uPele,vUv);float a=t.a*vB,pescoco=mix(1.,min(1.,vPescoco/max(vFica,.001)),smoothstep(.1,.25,t.r));
+  if(vUv.y>.25)a=vB*recorte()*smoothstep(mix(.86,.02,vVira),mix(1.,.3,vVira),t.a);a*=pescoco;if(a<.012)discard;float o=queimar();
   vec3 n=relevo(uPele,vUv,normalize(vA),.006);
   gl_FragColor=fechar(vUv.y>.25?acender(piscada(t.rgb,vFoto),n,26.,.16*step(vUv.x,.75)):acender(t.rgb,n,26.,0.),a,o);}`
 const frenteVert = comum + luzVert + fotoVert + /* glsl */ `
@@ -347,6 +381,18 @@ const frenteFrag = comum + semTom + luzFrag + fotoFrag + palpebras(altura) + /* 
 varying float vB;
 void main(){vec4 t=texture2D(uFoto,vFoto);float a=t.a*vB*vReta*topo();if(a<.004)discard;float o=queimar();
 gl_FragColor=fechar(acender(piscada(t.rgb,vFoto),normalize(vA),26.,.08),a,o);}`
+/** A vista de lado já tem a luz da pose em que foi feita: aqui entra só o que mudou dela até agora. */
+const vistaVert = comum + luzVert + fotoVert + /* glsl */ `
+uniform float uLado;attribute float aPeso;varying vec2 vUv;varying float vEntra;
+void main(){vUv=uv;vFoto=naFoto(position);vEntra=smoothstep(0.,.6,vista(sign(uLado)*lado()));
+vec4 q=pousar(position,aPeso);vFica=1.;gl_Position=vEntra>0.?projectionMatrix*viewMatrix*q:vec4(2.,2.,2.,1.);}`
+const vistaFrag = comum + semTom + luzFrag + palpebras(altura) + /* glsl */ `
+uniform sampler2D uVistaFoto;uniform float uLado;varying vec2 vUv,vFoto;varying float vEntra;
+void main(){vec4 t=texture2D(uVistaFoto,vUv);float a=t.a*vEntra;if(a<.004)discard;float o=queimar();
+float g=radians(uLado);vec3 r=normalize(vA),n=normalize(vCena*(vGiro*r)),p=vec3(cos(g)*r.x+sin(g)*r.z,r.y,cos(g)*r.z-sin(g)*r.x);
+float antes=max(dot(p,normalize(vec3(0.,.3,1.1))),0.),agora=max(dot(n,normalize(uLuz)),0.);
+vec3 c=piscada(t.rgb,vFoto)*clamp(difusa(n)/difusa(p),.6,1.5)*(.9+.2*agora*agora)/(.9+.2*antes*antes);
+gl_FragColor=fechar(c,a,o);}`
 const cascaFrag = comum + semTom + luzFrag + fotoFrag + /* glsl */ `
 uniform sampler2D uCabelo;varying vec2 vUv;varying float vB;
 void main(){
@@ -417,9 +463,18 @@ export async function montar(uniforms, celular) {
   const [fotoPele, fotoCabelo] = [lerFoto(texPele.image, 4), lerFoto(texCabelo.image, 2)]
   const retrato = new THREE.Group()
   const partes = [[corpo, peleVert, peleFrag, true], [casca, mioloVert, mioloFrag, true], [casca, peleVert, cascaFrag, true], [pentear(casca, fotoCabelo, celular ? 5000 : 14000), fioVert, fioFrag, false], [lerFrente(frenteBruta, lerFoto(texFoto.image, frente.passo), celular), frenteVert, frenteFrag, true]]
+  const lados = await Promise.all(VISTAS.map(([nome]) => Promise.all([baixar(`/models/eu-${nome}.bin`), imagem(`eu-${nome}`)])))
   partes.forEach(([g, vertexShader, fragmentShader, transparent], i) => {
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: transparent, side: transparent && vertexShader !== mioloVert ? THREE.FrontSide : THREE.DoubleSide }))
     m.renderOrder = 1 + i * 0.1
+    m.frustumCulled = false
+    retrato.add(m)
+  })
+  lados.forEach(([dados, foto], i) => {
+    const [nome, graus] = VISTAS[i]
+    Object.assign(foto, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 })
+    const m = new THREE.Mesh(lerVista(dados, medidas.vistas[nome], celular), new THREE.ShaderMaterial({ uniforms: { ...uniforms, uVistaFoto: { value: foto }, uLado: { value: graus } }, vertexShader: vistaVert, fragmentShader: vistaFrag, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }))
+    m.renderOrder = 1.8
     m.frustumCulled = false
     retrato.add(m)
   })

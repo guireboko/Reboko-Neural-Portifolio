@@ -2,13 +2,13 @@ const GRAU = Math.PI / 180
 
 /** Ajustes de como a cabeça segue o ponteiro. Se o retrato não convencer virado, baixe LADO e ALTO. */
 export const OLHAR = {
-  /** Até onde a cabeça vira para a esquerda e para a direita da tela, ombros incluídos. Uma foto só de frente não sustenta mais: a partir de uns 11° o queixo entorta. */
-  LADO: [9 * GRAU, 8 * GRAU],
+  /** Até onde a cabeça vira para a esquerda e para a direita da tela, ombros incluídos. As vistas de lado (VISTAS, em src/eu/retrato.js) foram feitas a 13°: passar muito disso entorta o rosto. */
+  LADO: [12 * GRAU, 12 * GRAU],
   ALTO: 5 * GRAU,
   /** Para baixo vai menos: na foto a cabeça já está um pouco inclinada. */
   BAIXO: 0.75,
   /** Com movimento reduzido ela ainda responde ao ponteiro, mas pouco. */
-  LADO_CALMO: [6 * GRAU, 6 * GRAU],
+  LADO_CALMO: [9 * GRAU, 9 * GRAU],
   ALTO_CALMO: 3 * GRAU,
   /** A que distância à frente do rosto o ponteiro fica, no computador e no celular. Menor: vira mais cedo. */
   FRENTE: [6.5, 3.6],
