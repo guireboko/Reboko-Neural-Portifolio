@@ -31,7 +31,10 @@ vec3 semTom(vec3 c){
   c=(-b+sqrt(max(b*b-4.*a*d,0.)))/(2.*a);
   return mat3(1.764741,-.147028,-.036337,-.675778,1.160251,-.162436,-.088963,-.013224,1.198773)*c*.6/1.05;}`
 
-function lerRelevo(dados) {
+/** Distância da câmera do site ao retrato, na escala dele: computador e celular. */
+const LONGE = [7.9, 14.1]
+
+function lerRelevo(dados, celular) {
   const n = largura * altura
   const z = new Int16Array(dados, 0, n)
   const w = new Uint8Array(dados, n * 2, n)
@@ -42,7 +45,10 @@ function lerRelevo(dados) {
     const u = (i % largura) * passo
     const v = Math.floor(i / largura) * passo
     const d = z[i] / 1000 + fundo
-    pos.set([((u - cx) * d) / f - origem[0], (-(v - cy) * d) / f - origem[1], -d - origem[2]].map((q) => q * K), i * 3)
+    // A foto foi tirada de perto. Abrir cada ponto conforme a distância da câmera do site refaz o mesmo contorno, sem sobras no maxilar.
+    const fz = (-d - origem[2]) * K
+    const abre = (-origem[2] * (1 - fz / LONGE[+celular])) / f
+    pos.set([((u - cx) * abre - origem[0]) * K, (-(v - cy) * abre - origem[1]) * K, fz], i * 3)
     uv.set([u / ((largura - 1) * passo), 1 - v / 870], i * 2)
   }
   return { pos, uv, peso }
@@ -165,7 +171,7 @@ export async function montar(uniforms, celular) {
   Object.assign(textura, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 })
   Object.assign(uniforms, { uFoto: { value: textura }, uPivo: { value: new THREE.Vector3(...pivo.map((v, i) => (v - origem[i]) * K)) } })
   const foto = lerFoto(textura.image)
-  const relevo = lerRelevo(relevoBruto)
+  const relevo = lerRelevo(relevoBruto, celular)
   const retrato = new THREE.Mesh(malha(relevo, foto), new THREE.ShaderMaterial({ uniforms, vertexShader: retratoVert, fragmentShader: retratoFrag, transparent: true }))
   retrato.renderOrder = 1
 

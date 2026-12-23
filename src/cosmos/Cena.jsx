@@ -13,8 +13,20 @@ import * as glsl from './shaders'
 const aproximar = THREE.MathUtils.damp
 /** Lugar do retrato na abertura: x, y e escala, no computador e no celular. */
 const LUGAR = [[1.75, -0.36, 1.2], [0, 0.95, 0.78]]
-/** No computador o retrato fica à direita; este giro o deixa de frente para a câmera. */
+/** O retrato fica à direita no computador e acima no celular; estes giros o deixam de frente para a câmera. */
 const DE_FRENTE = [-0.17, 0]
+const INCLINA = [0, 0.1]
+/** No celular o texto muda de altura com a tela e o idioma: o retrato se encaixa no espaço que sobra acima dele. */
+function encaixar(tela) {
+  const topo = document.querySelector('.abertura h1')?.getBoundingClientRect().top
+  if (!topo) return
+  const porUnidade = tela / (22 * Math.tan(THREE.MathUtils.degToRad(17)))
+  // Do topo do cabelo ao queixo são 3,65 unidades; o queixo fica 1,32 abaixo do centro.
+  const s = THREE.MathUtils.clamp((topo - 48) / (porUnidade * 3.65), 0.4, 0.78)
+  const y = Math.max(0.95, (tela / 2 - topo + 20) / porUnidade + 1.32 * s)
+  LUGAR[1] = [0, y, s]
+  INCLINA[1] = Math.atan((y + 0.21 * s) / 11)
+}
 /** Mola sem tranco: acelera e freia devagar, mesmo quando o destino muda no meio do caminho. */
 function mola(m, alvo, tempo, dt) {
   const w = 2 / Math.max(tempo, 0.0001)
@@ -101,9 +113,11 @@ function Dobra({ uniforms }) {
 
 function Eu({ partes, uniforms, estado, celular }) {
   const grupo = useRef()
-  const molas = useRef({ yaw: { x: 0, v: 0 }, pitch: { x: 0, v: 0 }, corpo: { x: DE_FRENTE[+celular], v: 0 }, x: { x: LUGAR[+celular][0], v: 0 }, y: { x: LUGAR[+celular][1], v: 0 }, s: { x: LUGAR[+celular][2], v: 0 } })
-  useFrame(({ clock }, dt) => {
+  const molas = useRef({ yaw: { x: 0, v: 0 }, pitch: { x: 0, v: 0 }, corpo: { x: DE_FRENTE[+celular], v: 0 }, inclina: { x: INCLINA[+celular], v: 0 }, x: { x: LUGAR[+celular][0], v: 0 }, y: { x: LUGAR[+celular][1], v: 0 }, s: { x: LUGAR[+celular][2], v: 0 } })
+  const quadro = useRef(0)
+  useFrame(({ clock, size }, dt) => {
     dt = Math.min(dt, 0.05)
+    if (celular && !estado.current.mapa && quadro.current++ % 20 === 0) encaixar(size.height)
     const g = grupo.current
     const m = molas.current
     const { mapa, calmo, mouse, giro } = estado.current
@@ -127,6 +141,7 @@ function Eu({ partes, uniforms, estado, celular }) {
     uniforms.uLuz.value.set(mouse.x * 1.6, mouse.y * 1.2 + 0.3, 1.1)
     const alvoY = mente ? 0.75 + Math.sin(t * 0.25) * 0.5 : solta * (mouse.x * 0.05 + giro.y + DE_FRENTE[+celular])
     g.rotation.y = mola(m.corpo, alvoY, calmo ? 0.01 : giro.preso ? 0.12 : 0.9, dt)
+    g.rotation.x = mola(m.inclina, mente ? 0 : INCLINA[+celular], calmo ? 0.01 : 0.9, dt)
     // Só vai para o centro depois que a câmera entrou na testa.
     const tempo = calmo ? 0.01 : 0.75
     g.position.x = mola(m.x, mente ? 0 : LUGAR[+celular][0], tempo, dt)
