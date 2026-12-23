@@ -31,8 +31,8 @@ export function Rotulos({ ref, areas, estado, visivel, perto, setPerto, escolher
           x = Math.min(w - m.largo - 10, Math.max(10, r.x === 0 ? cx - m.largo / 2 : r.x < 0 ? 10 : w - m.largo - 10))
           const beira = r.linha < 0 ? cy - 1.42 * porUnidade - 34 : cy + 1.34 * porUnidade + 34
           y = beira + r.linha * (r.x === 0 ? 50 : 0) - m.alto / 2
-          // Em tela baixa o nome do meio sobe para não encostar no botão.
-          if (r.linha > 0) y = Math.min(y, h * 0.95 - 58 - m.alto)
+          // Em tela baixa os nomes se apertam para não encostar nos botões nem uns nos outros.
+          y = r.linha > 0 ? Math.min(y, h * 0.95 - 56 - m.alto - (r.x === 0 ? 0 : m.alto + 1)) : Math.max(y, 68)
           const [bx, by] = [r.x === 0 ? cx : r.x < 0 ? x + m.largo * 0.55 : x + m.largo * 0.45, r.linha < 0 ? y + m.alto - 6 : y + 6]
           d = `M${px.toFixed(1)} ${py.toFixed(1)}L${bx.toFixed(1)} ${(by + (py - by) * 0.42).toFixed(1)}V${by.toFixed(1)}`
         } else {

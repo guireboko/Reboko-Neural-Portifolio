@@ -8,7 +8,7 @@ import { PARTIDA, altura, mola } from './caminho'
 export function Estudio({ uniforms, estado, lugar, celular }) {
   const { gl } = useThree()
   const tela = useMemo(() => new THREE.WebGLRenderTarget(celular ? 512 : 1024, celular ? 512 : 1024, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), [celular])
-  const meus = useMemo(() => ({ uTela: { value: tela.texture }, uTempo: uniforms.uTempo, uFoco: { value: new THREE.Vector4(0.2, 0.1, 0.6, 0.6) }, uRato: { value: new THREE.Vector2() }, uFormato: { value: new THREE.Vector2(1, 1) }, uDentro: { value: 0 }, uPiso: { value: 1 } }), [tela, uniforms])
+  const meus = useMemo(() => ({ uTela: { value: tela.texture }, uTempo: uniforms.uTempo, uFoco: { value: new THREE.Vector4(0.2, 0.1, 0.6, 0.6) }, uRato: { value: new THREE.Vector2() }, uFormato: { value: new THREE.Vector2(1, 1) }, uDentro: { value: 0 }, uPiso: { value: 1 }, uChao: { value: -0.5 } }), [tela, uniforms])
   const molas = useMemo(() => ({ x: { x: 0, v: 0 }, y: { x: 0, v: 0 } }), [])
   useEffect(() => {
     const material = new THREE.ShaderMaterial({ vertexShader: glsl.quadroVert, fragmentShader: glsl.telaFrag, depthTest: false })
@@ -42,6 +42,7 @@ export function Estudio({ uniforms, estado, lugar, celular }) {
     // No meio da travessia a parede quase apaga: a luz volta junto com o cérebro.
     meus.uDentro.value = k * (1.5 - 0.5 * THREE.MathUtils.smoothstep(p, 0.45, 0.95))
     meus.uPiso.value = 1 - k
+    meus.uChao.value = celular ? Math.max(-0.5, (y - 2.5 * s) / tela1) : -0.5
   })
   return <mesh frustumCulled={false} renderOrder={-10}><planeGeometry args={[2, 2]} /><shaderMaterial args={[{ vertexShader: glsl.quadroVert, fragmentShader: glsl.estudioFrag, uniforms: meus }]} depthTest={false} depthWrite={false} /></mesh>
 }

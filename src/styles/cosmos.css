@@ -71,4 +71,5 @@ dd.nota{color:var(--cor);font-weight:600;font-size:.98rem}
 .cosmos::after{content:'';position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .7s;background:linear-gradient(90deg,#0b0c0a00 38%,#0b0c0ad9 62%,#0b0c0af2)}.cosmos:has(.painel)::after{opacity:1}.painel,.voltar,.viagem,.idiomas,.partir{z-index:6}
 .partir{bottom:6vh}.painel .area{margin:0 0 .5rem;color:#d8d0bf;font-size:1rem}
 @media (max-width:760px) and (min-height:421px),(max-aspect-ratio:4/5){.partir{bottom:5dvh}.cosmos::after{background:linear-gradient(#0b0c0a00 34%,#0b0c0aeb 50%)}}
+@media (max-width:1100px) and (min-aspect-ratio:4/5) and (max-aspect-ratio:2/1){.rotulo small{display:none}}
 @media (prefers-reduced-motion:reduce){.rotulos path{stroke-dashoffset:0}.rotulos circle,.rotulo{opacity:1}}

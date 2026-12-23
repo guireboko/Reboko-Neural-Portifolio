@@ -21,7 +21,7 @@ void main(){
 }`
 /** Estúdio: a luz abre atrás do retrato e cai para a sombra; a mesma parede recebe o cérebro depois. */
 export const estudioFrag = /* glsl */ `
-uniform sampler2D uTela;uniform vec4 uFoco;uniform vec2 uRato,uFormato;uniform float uTempo,uDentro,uPiso;varying vec2 vUv;
+uniform sampler2D uTela;uniform vec4 uFoco;uniform vec2 uRato,uFormato;uniform float uTempo,uDentro,uPiso,uChao;varying vec2 vUv;
 float grao(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 void main(){
   vec2 s=(vUv-.5)*uFormato;
@@ -32,7 +32,7 @@ void main(){
   float luz=exp(-dot(d,d)*1.15);
   luz+=.16*exp(-dot(d,d)*.28);
   // A parede encontra o chão no escuro: é ali que o ombro do retrato se perde.
-  luz*=mix(1.,smoothstep(-.5,-.06,s.y),uPiso);
+  luz*=mix(1.,smoothstep(uChao,uChao+.44,s.y),uPiso);
   luz*=1.+pincel*.62;
   vec3 c=mix(vec3(.0052,.0058,.005),vec3(.058,.066,.05),smoothstep(0.,.5,luz));
   c=mix(c,vec3(.255,.245,.18),smoothstep(.32,1.15,luz));
