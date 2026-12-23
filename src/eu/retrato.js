@@ -4,7 +4,9 @@ import { materiaisCerebro } from './materiais'
 
 /** Centímetros da foto para unidades da cena. */
 const K = 0.125
-const { largura, altura, passo, f, cx, cy, z: fundo, origem, pivo } = medidas
+const { largura, altura, passo, f, cx, cy, z: fundo, origem } = medidas
+/** Onde o crânio apoia no pescoço, um pouco abaixo e atrás das orelhas: é em volta daqui que a cabeça gira. */
+const NUCA = [-0.05, -0.3, -0.25]
 
 const baixar = async (endereco) => {
   const r = await fetch(endereco)
@@ -14,13 +16,15 @@ const baixar = async (endereco) => {
 
 /** O movimento da cabeça e a onda que abre a testa, iguais na foto e nos pontos. */
 const comum = /* glsl */ `
-uniform vec2 uGiro;uniform vec3 uPivo;uniform float uTempo;
+uniform vec3 uGiro;uniform mat3 uCorpo;uniform vec3 uPivo;uniform float uTempo;
 float h1(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float v1(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
 return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float onda(vec3 p){return clamp(length((p.xy-vec2(0.,.72))*vec2(1.,.85))/3.9+(v1(p*3.2)-.5)*.2+(v1(p*13.)-.5)*.08,0.,1.);}
-mat3 giro(float w){float a=uGiro.x*w,b=uGiro.y*w,c=cos(a),s=sin(a),d=cos(b),e=sin(b);return mat3(c,0.,-s,0.,1.,0.,s,0.,c)*mat3(1.,0.,0.,0.,d,e,0.,-e,d);}
-vec3 mover(vec3 p,float w){p=giro(w)*(p-uPivo)+uPivo;float r=sin(uTempo*1.25);p.y+=r*.010;p.z+=r*.016*(1.-w);return p;}`
+// Do pescoço para cima: virar, inclinar e tombar. uCorpo leva o retrato todo, ombros incluídos, sem mexer no cérebro.
+mat3 cabeca(float w){vec3 c=cos(uGiro*w),s=sin(uGiro*w);return mat3(c.x,0.,-s.x,0.,1.,0.,s.x,0.,c.x)*mat3(1.,0.,0.,0.,c.y,s.y,0.,-s.y,c.y)*mat3(c.z,s.z,0.,-s.z,c.z,0.,0.,0.,1.);}
+mat3 giro(float w){return uCorpo*cabeca(w);}
+vec3 mover(vec3 p,float w){p=cabeca(w)*(p-uPivo)+uPivo;float r=sin(uTempo*1.25);p.y+=r*.010;p.z+=r*.016*(1.-w);return uCorpo*p;}`
 
 /** A cena passa pelo tom ACES no fim; isto desfaz a conta para a foto sair com a cor original. */
 const semTom = /* glsl */ `
@@ -169,7 +173,7 @@ void main(){vec2 q=gl_PointCoord-.5;if(dot(q,q)>.25)discard;gl_FragColor=vec4(vC
 export async function montar(uniforms, celular) {
   const [relevoBruto, bruto, textura] = await Promise.all([baixar('/models/eu-relevo.bin'), baixar('/models/cerebro.bin'), new THREE.TextureLoader().loadAsync('/models/eu.webp')])
   Object.assign(textura, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 })
-  Object.assign(uniforms, { uFoto: { value: textura }, uPivo: { value: new THREE.Vector3(...pivo.map((v, i) => (v - origem[i]) * K)) } })
+  Object.assign(uniforms, { uFoto: { value: textura }, uPivo: { value: new THREE.Vector3(...NUCA) } })
   const foto = lerFoto(textura.image)
   const relevo = lerRelevo(relevoBruto, celular)
   const retrato = new THREE.Mesh(malha(relevo, foto), new THREE.ShaderMaterial({ uniforms, vertexShader: retratoVert, fragmentShader: retratoFrag, transparent: true }))

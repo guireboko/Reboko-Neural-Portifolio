@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { planetas } from '../data/cosmos'
 import { montar } from '../eu/retrato'
+import { OLHAR, fracao, mirar, mirarInclinado, ouvirInclinacao } from './olhar'
 import * as glsl from './shaders'
 
 const aproximar = THREE.MathUtils.damp
@@ -16,6 +17,10 @@ const LUGAR = [[1.75, -0.36, 1.2], [0, 0.95, 0.78]]
 /** O retrato fica à direita no computador e acima no celular; estes giros o deixam de frente para a câmera. */
 const DE_FRENTE = [-0.17, 0]
 const INCLINA = [0, 0.1]
+/** Distância da câmera na abertura, a mesma de Voo. */
+const RECUO = [9.4, 11]
+const virada = new THREE.Matrix4()
+const angulos = new THREE.Euler()
 /** No celular o texto muda de altura com a tela e o idioma: o retrato se encaixa no espaço que sobra acima dele. */
 function encaixar(tela) {
   const topo = document.querySelector('.abertura h1')?.getBoundingClientRect().top
@@ -113,8 +118,11 @@ function Dobra({ uniforms }) {
 
 function Eu({ partes, uniforms, estado, celular }) {
   const grupo = useRef()
-  const molas = useRef({ yaw: { x: 0, v: 0 }, pitch: { x: 0, v: 0 }, corpo: { x: DE_FRENTE[+celular], v: 0 }, inclina: { x: INCLINA[+celular], v: 0 }, x: { x: LUGAR[+celular][0], v: 0 }, y: { x: LUGAR[+celular][1], v: 0 }, s: { x: LUGAR[+celular][2], v: 0 } })
+  const molas = useRef({ yaw: { x: 0, v: 0 }, pitch: { x: 0, v: 0 }, luzX: { x: 0, v: 0 }, luzY: { x: 0, v: 0 }, ombros: { x: 0, v: 0 }, ombrosAlto: { x: 0, v: 0 }, cerebro: { x: 0, v: 0 }, frente: { x: DE_FRENTE[+celular], v: 0 }, inclina: { x: INCLINA[+celular], v: 0 }, x: { x: LUGAR[+celular][0], v: 0 }, y: { x: LUGAR[+celular][1], v: 0 }, s: { x: LUGAR[+celular][2], v: 0 } })
   const quadro = useRef(0)
+  const alvo = useMemo(() => ({ x: 0, y: 0 }), [])
+  const sensor = useMemo(() => ({ meio: null, beta: 0, gamma: 0 }), [])
+  useEffect(() => (celular ? ouvirInclinacao(sensor) : undefined), [celular, sensor])
   useFrame(({ clock, size }, dt) => {
     dt = Math.min(dt, 0.05)
     if (celular && !estado.current.mapa && quadro.current++ % 20 === 0) encaixar(size.height)
@@ -132,20 +140,40 @@ function Eu({ partes, uniforms, estado, celular }) {
     partes.poeira.visible = uniforms.uSumir.value > 0.001
     partes.cerebro.visible = pensar > 0.68
     giro.y = THREE.MathUtils.clamp(giro.preso ? giro.y : aproximar(giro.y, 0, 1.6, dt), -0.13, 0.13)
-    // A cabeça vai primeiro, os ombros vêm depois. O limite é onde a foto ainda convence.
-    const solta = mapa ? 0 : 1
-    uniforms.uGiro.value.set(
-      mola(m.yaw, solta * THREE.MathUtils.clamp(mouse.x * 0.075 + Math.sin(t * 0.42) * 0.035 + Math.sin(t * 0.97) * 0.012, -0.11, 0.11), 0.42, dt),
-      mola(m.pitch, solta * (-mouse.y * 0.05 + Math.sin(t * 0.61) * 0.014), 0.5, dt),
-    )
-    uniforms.uLuz.value.set(mouse.x * 1.6, mouse.y * 1.2 + 0.3, 1.1)
-    const alvoY = mente ? 0.75 + Math.sin(t * 0.25) * 0.5 : solta * (mouse.x * 0.05 + giro.y + DE_FRENTE[+celular])
-    g.rotation.y = mola(m.corpo, alvoY, calmo ? 0.01 : giro.preso ? 0.12 : 0.9, dt)
-    g.rotation.x = mola(m.inclina, mente ? 0 : INCLINA[+celular], calmo ? 0.01 : 0.9, dt)
+    // Retrato: a luz chega primeiro, a cabeça vai atrás dela e os ombros vão atrás da cabeça.
+    const agora = performance.now()
+    const segue = !mapa && agora < mouse.ate
+    if (segue) mirar(alvo, mouse, { lugar: LUGAR[+celular], frente: DE_FRENTE[+celular], inclina: INCLINA[+celular], camera: RECUO[+celular], aspecto: size.width / size.height, celular, calmo, extra: giro.y })
+    else if (mapa || calmo) Object.assign(alvo, { x: 0, y: 0 })
+    else mirarInclinado(alvo, sensor, dt)
+    // Enquanto os pontos montam o rosto ele fica de frente; só depois procura o ponteiro.
+    const inteiro = 1 - uniforms.uSumir.value
+    alvo.x *= inteiro
+    alvo.y *= inteiro
+    const luzX = mola(m.luzX, fracao(alvo.x), OLHAR.T_LUZ, dt)
+    const luzY = mola(m.luzY, alvo.y / OLHAR.ALTO, OLHAR.T_LUZ, dt)
+    uniforms.uLuz.value.set(luzX * 1.6, luzY * 1.2 + 0.3, 1.1)
+    if (!mapa && !calmo) {
+      const vivo = 0.35 + 0.65 * THREE.MathUtils.smoothstep(agora - mouse.mexeu, 1500, 5000)
+      alvo.x += vivo * OLHAR.VIVO_LADO * (Math.sin(t * 0.42) * 0.75 + Math.sin(t * 0.97) * 0.25)
+      alvo.y += vivo * OLHAR.VIVO_ALTO * Math.sin(t * 0.61)
+    }
+    const ritmo = segue || mapa ? OLHAR.T_CABECA : OLHAR.T_VOLTA
+    const yaw = mola(m.yaw, alvo.x, ritmo, dt)
+    const pitch = mola(m.pitch, alvo.y, ritmo, dt)
+    const ombros = mola(m.ombros, yaw * OLHAR.OMBROS, OLHAR.T_OMBROS, dt)
+    const ombrosAlto = mola(m.ombrosAlto, pitch * OLHAR.OMBROS_ALTO, OLHAR.T_OMBROS, dt)
+    uniforms.uGiro.value.set(yaw - ombros, ombrosAlto - pitch, calmo ? 0 : -OLHAR.TOMBO * yaw)
+    const frente = mola(m.frente, mapa ? 0 : DE_FRENTE[+celular], calmo ? 0.01 : 0.9, dt)
+    const inclina = mola(m.inclina, mente ? 0 : INCLINA[+celular], calmo ? 0.01 : 0.9, dt)
+    uniforms.uCorpo.value.setFromMatrix4(virada.makeRotationFromEuler(angulos.set(inclina - ombrosAlto, frente + ombros, 0, 'XYZ')))
+    // Cérebro: o giro do grupo é só dele.
+    g.rotation.y = mola(m.cerebro, mente ? 0.75 + Math.sin(t * 0.25) * 0.5 : 0, calmo ? 0.01 : 0.9, dt)
     // Só vai para o centro depois que a câmera entrou na testa.
     const tempo = calmo ? 0.01 : 0.75
-    g.position.x = mola(m.x, mente ? 0 : LUGAR[+celular][0], tempo, dt)
-    g.position.y = mola(m.y, mente ? 0 : LUGAR[+celular][1], tempo, dt)
+    const passo = calmo ? 0 : 1
+    g.position.x = mola(m.x, mente ? 0 : LUGAR[+celular][0], tempo, dt) + passo * OLHAR.PASSO[0] * fracao(yaw)
+    g.position.y = mola(m.y, mente ? 0 : LUGAR[+celular][1], tempo, dt) + passo * OLHAR.PASSO[1] * (pitch / OLHAR.ALTO)
     g.scale.setScalar(mola(m.s, mente ? (celular ? 0.5 : 1) : LUGAR[+celular][2], tempo, dt))
   })
   return (
@@ -303,7 +331,7 @@ export function Cena({ estado, nomes, mapa, foco, escolher, celular, aoCarregar,
   const nitidez = celular ? 1.5 : 1.75
   const uniforms = useMemo(() => ({
     uTempo: { value: 0 }, uSumir: { value: 0 }, uVazio: { value: 1 }, uPensar: { value: 0 }, uWarp: { value: 0 },
-    uTamanho: { value: 10 }, uEscala: { value: 1 }, uFormar: { value: 0 }, uGiro: { value: new THREE.Vector2() }, uLuz: { value: new THREE.Vector3(0, 0, 1) },
+    uTamanho: { value: 10 }, uEscala: { value: 1 }, uFormar: { value: 0 }, uGiro: { value: new THREE.Vector3() }, uCorpo: { value: new THREE.Matrix3() }, uLuz: { value: new THREE.Vector3(0, 0, 1) },
   }), [])
   useEffect(() => {
     let vivo = true
