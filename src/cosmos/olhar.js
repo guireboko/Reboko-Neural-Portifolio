@@ -2,7 +2,7 @@ const GRAU = Math.PI / 180
 
 /** Ajustes de como a cabeça segue o ponteiro. Se o retrato não convencer virado, baixe LADO e ALTO. */
 export const OLHAR = {
-  /** Até onde a cabeça vira para a esquerda e para a direita da tela, ombros incluídos. As vistas de lado (VISTAS, em src/eu/retrato.js) foram feitas a 13°: passar muito disso entorta o rosto. */
+  /** Até onde a cabeça vira para a esquerda e para a direita da tela, ombros incluídos. As laterais do rosto foram pintadas a 13° (scripts/retrato/vistas.mjs): passar muito disso entorta o rosto. */
   LADO: [12 * GRAU, 12 * GRAU],
   ALTO: 5 * GRAU,
   /** Para baixo vai menos: na foto a cabeça já está um pouco inclinada. */

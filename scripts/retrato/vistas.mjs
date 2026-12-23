@@ -1,11 +1,13 @@
 // As vistas de lado: a foto refeita com a cabeça virada 13 graus para cada lado, presa à geometria do modelo na mesma pose.
 // Entrada, em $ROSTO/vistas, para "esq" e "dir": <lado>.png (1254x1254), <lado>-1.f32 (lugar em repouso) e <lado>-2.f32 (normal e peso + 1).
 // Os dois últimos são 1280x1280, de baixo para cima, do mesmo enquadramento. <lado>.json guarda o giro da pose (uGiro e uCorpo).
+// Mais base-pele.webp e base-cabelo.webp: as texturas do passo anterior, que são a base da pintura.
 import { createRequire } from 'node:module'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 const sharp = createRequire(process.env.SHARP)('sharp')
 const { ROSTO, SITE } = process.env
-const G = 1280, PASSO = 8
+const G = 1280
 const m = JSON.parse(readFileSync(`${SITE}/src/eu/medidas.json`))
 const K = 0.125, LONGE = 7.9, LENTE = 0.9, NUCA = [-0.05, -0.3, -0.25]
 /** A cena na captura: para onde fica a câmera (DE_FRENTE) e o lugar dela nas medidas do retrato (LUGAR e RECUO, em Cena.jsx). */
@@ -36,7 +38,7 @@ const daFoto = (u, v) => {
   const { width: W, height: H } = frente.info, x = Math.max(0, Math.min(W - 1.01, (u * W) / 800 - 0.5)), y = Math.max(0, Math.min(H - 1.01, (v * H) / m.altura - 0.5)), a = x | 0, b = y | 0, s = x - a, t = y - b, o = (b * W + a) * 4, d = frente.data
   return [0, 1, 2, 3].map((e) => (d[o + e] * (1 - s) + d[o + 4 + e] * s) * (1 - t) + (d[o + W * 4 + e] * (1 - s) + d[o + W * 4 + 4 + e] * s) * t)
 }
-m.vistas = {}
+const vistas = []
 for (const lado of ['esq', 'dir']) {
   const [A, B] = [f32(`${ROSTO}/vistas/${lado}-1.f32`), f32(`${ROSTO}/vistas/${lado}-2.f32`)]
   const n = G * G, de = (i) => (G - 1 - Math.floor(i / G)) * G + (i % G)
@@ -113,6 +115,7 @@ for (const lado of ['esq', 'dir']) {
     img[i * 4 + 3] = 255 * al[i]
   }
   function dentro(i) { const x = i % G, y = (i / G) | 0; for (const r of [9]) for (let k = 0; k < 12; k++) { const X = Math.round(x + r * Math.cos(k * 0.5236)), Y = Math.round(y + r * Math.sin(k * 0.5236)); if (X < 0 || Y < 0 || X >= G || Y >= G || A[de(Y * G + X) * 4 + 3] < 0.5) return 0 } return 1 }
+  let doMeio
   // A cor é a da foto de frente. No meio do rosto entra a própria foto; onde ela não alcança (orelha, têmpora, borda do maxilar)
   // fica a imagem gerada, com a cor local igualada à da foto.
   {
@@ -152,26 +155,62 @@ for (const lado of ['esq', 'dir']) {
       for (let e = 0; e < 3; e++) { const g = (img[i * 4 + e] + 4) * Math.exp(razao[i * 3 + e] / Math.max(soma[i], 1e-9)) - 4; img[i * 4 + e] = Math.max(0, Math.min(255, g * (1 - meio[i]) + foto[i * 3 + e] * meio[i])) }
     }
     console.log(lado, 'cor gerada menos foto, antes', antes.map((v) => (v / quantos).toFixed(1)).join(' '))
+    doMeio = meio
     await sharp(Buffer.from(meio.map((v) => v * 255)), { raw: { width: G, height: G, channels: 1 } }).png().toFile(`${ROSTO}/vistas/meio-${lado}.png`)
   }
-  // cor por baixo da transparência
-  { const q = Int32Array.from(al, (a, i) => (a > 0.5 ? i : -1)), d = Float32Array.from(q, (v) => (v < 0 ? 1e9 : 0)), t = (i, j) => { if (q[j] >= 0 && d[j] + 1 < d[i]) { d[i] = d[j] + 1; q[i] = q[j] } }; for (let i = G; i < n; i++) { t(i, i - 1); t(i, i - G) } for (let i = n - G - 1; i >= 0; i--) { t(i, i + 1); t(i, i + G) } for (let i = 0; i < n; i++) if (al[i] < 0.15 && d[i] < 40) for (let e = 0; e < 3; e++) img[i * 4 + e] = img[q[i] * 4 + e] }
-  // recorte na grade
-  let [x0, y0, x1, y1] = [G, G, 0, 0]; for (let i = 0; i < n; i++) if (al[i] > 0.02) { const x = i % G, y = (i / G) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
-  x0 = Math.floor(x0 / PASSO) * PASSO; y0 = Math.floor(y0 / PASSO) * PASSO
-  const [cols, lins] = [Math.ceil((x1 - x0) / PASSO) + 1, Math.ceil((y1 - y0) / PASSO) + 1], [w, h] = [(cols - 1) * PASSO, (lins - 1) * PASSO], N = cols * lins
-  const [pos, nor, peso] = [new Int16Array(N * 3), new Int8Array(N * 3), new Uint8Array(N)]
-  for (let j = 0; j < lins; j++) for (let i = 0; i < cols; i++) {
-    const [X, Y] = [Math.min(G - 1, x0 + i * PASSO), Math.min(G - 1, y0 + j * PASSO)], o = Y * G + X, q = j * cols + i, s = [0, 0, 0]
-    for (let b = -6; b <= 6; b += 3) for (let a = -6; a <= 6; a += 3) { const f = fonte[Math.min(G - 1, Math.max(0, Y + b)) * G + Math.min(G - 1, Math.max(0, X + a))] * 4; for (let e = 0; e < 3; e++) s[e] += B[f + e] }
-    const l = Math.hypot(...s) || 1, p = volta(noPixel(x0 + i * PASSO - 0.5, y0 + j * PASSO - 0.5, zp[o]), wp[o])
-    for (let e = 0; e < 3; e++) { pos[q * 3 + e] = Math.round(p[e] * 8000); nor[q * 3 + e] = Math.round((s[e] / l) * 127) }
-    peso[q] = Math.round(255 * wp[o])
-  }
-  writeFileSync(`${SITE}/public/models/eu-${lado}.bin`, Buffer.concat([pos, nor, peso].map((v) => Buffer.from(v.buffer))))
-  await sharp(img, { raw: { width: G, height: G, channels: 4 } }).extract({ left: x0, top: y0, width: w, height: h }).webp({ quality: 90, alphaQuality: 95, smartSubsample: true }).toFile(`${SITE}/public/models/eu-${lado}.webp`)
-  await sharp({ create: { width: w, height: h, channels: 3, background: '#b02020' } }).composite([{ input: await sharp(`${SITE}/public/models/eu-${lado}.webp`).png().toBuffer() }]).png().toFile(`${ROSTO}/vistas/ver-${lado}.png`)
-  m.vistas[lado] = { colunas: cols, linhas: lins, tela: [x0, y0, w, h] }
-  console.log(lado, 'erro em pixels', (erro / vistos / 0.0038).toFixed(2), cols, lins, x0, y0, w, h, 'fundo', plano.map((p) => p.map((v) => v.toFixed(0)).join(',')).join(' '))
+  vistas.push({ A, B, de, ida, vira, co, img, al, meio: doMeio })
 }
-writeFileSync(`${SITE}/src/eu/medidas.json`, JSON.stringify(m))
+
+// ---- a pintura: cada ponto da textura do modelo procura onde ele aparece em cada vista
+const fonteSite = readFileSync(`${SITE}/src/eu/retrato.js`, 'utf8').replace(/import medidas.*\n/, () => `const medidas = ${JSON.stringify(m)}\n`).replace("'./piscada'", "'./piscada.js'")
+const provisorio = `${SITE}/src/eu/.forno.mjs`
+writeFileSync(provisorio, fonteSite + '\nexport { lerMalha, lerCabelo }\n')
+let site; try { site = await import(pathToFileURL(provisorio)) } finally { unlinkSync(provisorio) }
+const malha = readFileSync(`${SITE}/public/models/eu-malha.bin`), { g: corpo, raios } = site.lerMalha(malha.buffer.slice(malha.byteOffset, malha.byteOffset + malha.byteLength), false), casca = site.lerCabelo(raios, false)
+const TELA = Math.tan((17 * Math.PI) / 180) / 512
+/** Cor e certeza de um ponto em uma vista. */
+function olhar(v, p, no, w) {
+  const q = v.ida(p, w), r = v.vira(no, w), t = [0, 1, 2].map((k) => v.co[k] * r[0] + v.co[k + 3] * r[1] + v.co[k + 6] * r[2])
+  const d = OLHO[2] - q[2], X = ((q[0] - OLHO[0]) / (d * TELA) + 188) * 1.25 - 0.5, Y = (512 - (q[1] - OLHO[1]) / (d * TELA)) * 1.25 - 0.5, a = X | 0, b = Y | 0
+  if (a < 2 || b < 2 || a > G - 4 || b > G - 4) return null
+  const e = OLHO.map((c, k) => c - q[k]), deFrente = (t[0] * e[0] + t[1] * e[1] + t[2] * e[2]) / Math.hypot(...e), i = b * G + a
+  if (deFrente < 0.08) return null
+  const s = v.de(Math.round(Y) * G + Math.round(X)) * 4
+  const x = X - a, y = Y - b, mist = (f) => (f(i) * (1 - x) + f(i + 1) * x) * (1 - y) + (f(i + G) * (1 - x) + f(i + G + 1) * x) * y
+  if (v.A[s + 3] < 0.5) return null
+  const longe = Math.hypot(v.A[s] - p[0], v.A[s + 1] - p[1], v.A[s + 2] - p[2])
+  const certeza = ss(0.16, 0.07, longe) * ss(0.08, 0.4, deFrente) * ss(0.85, 1, mist((k) => v.al[k]))
+  return certeza > 0.001 ? { certeza, peso: certeza * deFrente ** 4, meio: mist((k) => v.meio[k]), cor: [0, 1, 2].map((c) => mist((k) => v.img[k * 4 + c])) } : null
+}
+/** Em volta de cada ponto do pescoço tudo é pele? A gola e a borda da camisa ficam como estão. */
+const soPele = (d, W, H, a, b) => { for (let y = -18; y <= 18; y += 6) for (let x = -18; x <= 18; x += 6) { const k = (Math.max(0, Math.min(H - 1, b + y)) * W + Math.max(0, Math.min(W - 1, a + x))) * 4; if (d[k + 3] > 60 && d[k] < 62 && d[k] - d[k + 2] < 14) return false } return true }
+async function pintar(nome, g, pode) {
+  const base = await sharp(`${ROSTO}/vistas/base-${nome}.webp`).ensureAlpha().raw().toBuffer({ resolveWithObject: true }), { width: W, height: H } = base.info, N = W * H
+  const [P, U, Q, w, I] = [g.attributes.position, g.attributes.uv, g.attributes.normal, g.attributes.aPeso, g.index.array], certo = new Float32Array(N), nova = new Float32Array(N * 3)
+  for (let t = 0; t < I.length; t += 3) {
+    const v = [I[t], I[t + 1], I[t + 2]], x = v.map((k) => U.getX(k) * W - 0.5), y = v.map((k) => (1 - U.getY(k)) * H - 0.5)
+    const area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]); if (Math.abs(area) < 1e-6) continue
+    const P3 = v.map((k) => [P.getX(k), P.getY(k), P.getZ(k)]), N3 = v.map((k) => [Q.getX(k), Q.getY(k), Q.getZ(k)]), W3 = v.map((k) => w.getX(k))
+    for (let b = Math.max(0, Math.floor(Math.min(...y))); b <= Math.min(H - 1, Math.ceil(Math.max(...y))); b++) for (let a = Math.max(0, Math.floor(Math.min(...x))); a <= Math.min(W - 1, Math.ceil(Math.max(...x))); a++) {
+      const k1 = ((a - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (b - y[0])) / area, k2 = ((x[1] - x[0]) * (b - y[0]) - (a - x[0]) * (y[1] - y[0])) / area, k0 = 1 - k1 - k2
+      if (k0 < -0.02 || k1 < -0.02 || k2 < -0.02 || !pode(a / W, b / H)) continue
+      const tronco = nome === 'pele' && b / H > 0.75; if (tronco && !soPele(base.data, W, H, a, b)) continue
+      const p = [0, 1, 2].map((e) => k0 * P3[0][e] + k1 * P3[1][e] + k2 * P3[2][e]), no = [0, 1, 2].map((e) => k0 * N3[0][e] + k1 * N3[1][e] + k2 * N3[2][e]), l = Math.hypot(...no) || 1
+      const achados = vistas.map((vi) => olhar(vi, p, no.map((c) => c / l), k0 * W3[0] + k1 * W3[1] + k2 * W3[2])).filter(Boolean), o = b * W + a
+      if (!achados.length) continue
+      const soma = achados.reduce((c, q) => c + q.peso, 0)
+      // O meio do rosto já é a foto, com toda a nitidez: fica como está.
+      certo[o] = Math.max(...achados.map((q) => q.certeza)) * (tronco ? ss(0.93, 1, borda(...p)) : 1) * (1 - ss(0.6, 1, achados.reduce((c, q) => c + (q.meio * q.peso) / soma, 0)))
+      for (let e = 0; e < 3; e++) nova[o * 3 + e] = achados.reduce((c, q) => c + q.cor[e] * q.peso, 0) / soma
+    }
+  }
+  // Emenda macia com o que já estava pintado, sem passar para fora da pintura.
+  if (nome === 'pele') { const c = certo.slice(), b = new Float32Array(Math.max(W, H)); for (let volta = 0; volta < 2; volta++) for (const [p, l, n1, n2] of [[1, W, W, H], [W, 1, H, W]]) for (let j = 0; j < n2; j++) { const o = j * l, v = (i) => c[o + Math.max(0, Math.min(n1 - 1, i)) * p]; let s = 0; for (let i = -10; i <= 10; i++) s += v(i); for (let i = 0; i < n1; i++) { b[i] = s / 21; s += v(i + 11) - v(i - 10) } for (let i = 0; i < n1; i++) c[o + i * p] = b[i] } for (let i = 0; i < N; i++) if (((i / W) | 0) / H > 0.75) certo[i] = Math.min(certo[i], ss(0.5, 1, c[i])) }
+  const saida = Buffer.from(base.data)
+  for (let i = 0; i < N; i++) if (certo[i] > 0) for (let e = 0; e < 3; e++) saida[i * 4 + e] = Math.round(base.data[i * 4 + e] * (1 - certo[i]) + nova[i * 3 + e] * certo[i])
+  await sharp(saida, { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 90, alphaQuality: 95, smartSubsample: true }).toFile(`${SITE}/public/models/eu-${nome}.webp`)
+  await sharp(saida, { raw: { width: W, height: H, channels: 4 } }).flatten({ background: '#b02020' }).resize({ height: 1000 }).png().toFile(`${ROSTO}/vistas/ver-${nome}.png`)
+  console.log(nome, 'pintado', ((100 * certo.reduce((a, v) => a + (v > 0.5), 0)) / N).toFixed(1) + '%')
+}
+await pintar('pele', corpo, (u, v) => u < 0.75)
+await pintar('cabelo', casca, () => true)
