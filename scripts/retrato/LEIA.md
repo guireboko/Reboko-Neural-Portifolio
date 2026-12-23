@@ -12,3 +12,4 @@ node recorte.mjs && node pele.mjs && node cabelo.mjs && node textura.mjs && node
 3. `cabelo`: casca de volume próprio, com os fios da foto.
 4. `textura`: pinta pele, olhos e camisa e grava as malhas.
 5. `frente`: a foto em relevo fino, na mesma profundidade da cabeça. É ela que aparece de frente e some entre os ângulos de `FOTO_ATE`, em `src/eu/retrato.js`.
+6. `piscada`: roda à parte. Recorta as pálpebras de uma versão da foto com os olhos fechados, feita em um gerador de imagens, e grava `eu-piscada.webp`.

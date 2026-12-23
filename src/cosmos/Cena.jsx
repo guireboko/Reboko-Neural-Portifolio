@@ -14,6 +14,7 @@ import { Entrada } from './Entrada'
 import { Estudio } from './Estudio'
 import { Rotulos } from './Rotulos'
 import { Voo } from './Voo'
+import { criarPiscada, piscar } from '../eu/piscada'
 import { OLHAR, fracao, mirar, mirarInclinado, ouvirInclinacao } from './olhar'
 
 const aproximar = THREE.MathUtils.damp
@@ -39,6 +40,7 @@ function encaixar(tela) {
 }
 function Eu({ partes, uniforms, estado, celular }) {
   const grupo = useRef()
+  const pisca = useRef(criarPiscada())
   const molas = useRef({ yaw: { x: 0, v: 0 }, pitch: { x: 0, v: 0 }, luzX: { x: 0, v: 0 }, luzY: { x: 0, v: 0 }, ombros: { x: 0, v: 0 }, ombrosAlto: { x: 0, v: 0 }, frente: { x: DE_FRENTE[+celular], v: 0 }, inclina: { x: INCLINA[+celular], v: 0 }, x: { x: LUGAR[+celular][0], v: 0 }, y: { x: LUGAR[+celular][1], v: 0 }, s: { x: LUGAR[+celular][2], v: 0 } })
   const quadro = useRef(0)
   const alvo = useMemo(() => ({ x: 0, y: 0 }), [])
@@ -68,6 +70,8 @@ function Eu({ partes, uniforms, estado, celular }) {
     const inteiro = 1 - uniforms.uSumir.value
     alvo.x *= inteiro
     alvo.y *= inteiro
+    // Pisca só com o retrato inteiro. É um movimento mínimo, então vale também com movimento reduzido.
+    uniforms.uPisca.value = piscar(pisca.current, dt, inteiro > 0.999 && !mapa)
     const luzX = mola(m.luzX, fracao(alvo.x), OLHAR.T_LUZ, dt)
     const luzY = mola(m.luzY, alvo.y / OLHAR.ALTO, OLHAR.T_LUZ, dt)
     uniforms.uLuz.value.set(luzX * 1.6, luzY * 1.2 + 0.3, 1.1)
@@ -128,7 +132,7 @@ export function Cena({ estado, areas, mapa, foco, escolher, celular, aoCarregar,
   const [degrau, setDegrau] = useState(0)
   const nitidez = celular ? 1.5 : 1.75
   const uniforms = useMemo(() => ({
-    uTempo: { value: 0 }, uSumir: { value: 0 }, uPensar: { value: 0 }, uVoo: { value: 0 },
+    uPisca: { value: 0 }, uTempo: { value: 0 }, uSumir: { value: 0 }, uPensar: { value: 0 }, uVoo: { value: 0 },
     uTesta: { value: new THREE.Vector4() }, uCentro: { value: new THREE.Vector3() }, uTelaPx: { value: new THREE.Vector2(0.001, 0) }, uSinal: { value: new THREE.Vector4(-1, 0, 1, 0) }, uCorSinal: { value: new THREE.Color() }, uChegou: { value: 1 },
     uTamanho: { value: 10 }, uEscala: { value: 1 }, uFormar: { value: 0 }, uGiro: { value: new THREE.Vector3() }, uCorpo: { value: new THREE.Matrix3() }, uVista: { value: new THREE.Vector3(0, 0, 1) }, uLuz: { value: new THREE.Vector3(0, 0, 1) },
   }), [])
