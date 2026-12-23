@@ -10,7 +10,7 @@ const temWebgl = (() => {
 const pedido = temWebgl && import('./cosmos/Cena').then((m) => ({ default: m.Cena }))
 const Cena = lazy(() => pedido)
 // Os arquivos do retrato vêm junto com o 3D, sem esperar ele abrir para só então pedir.
-if (temWebgl) for (const [arquivo, as] of [['eu.webp', 'image'], ['eu-relevo.bin', 'fetch'], ['cortex.bin', 'fetch']]) preload(`/models/${arquivo}`, { as, crossOrigin: 'anonymous' })
+if (temWebgl) for (const [arquivo, as] of [['eu-pele.webp', 'image'], ['eu-cabelo.webp', 'image'], ['eu-malha.bin', 'fetch'], ['cortex.bin', 'fetch']]) preload(`/models/${arquivo}`, { as, crossOrigin: 'anonymous' })
 /** Navegador que bloqueia o armazenamento dá erro só de tocar em localStorage. */
 const guardado = {
   ler: () => { try { return localStorage.getItem('lingua') } catch { return null } },
@@ -126,7 +126,7 @@ export default function App() {
   const calmo = usarMidia('(prefers-reduced-motion: reduce)')
   const titulo = useRef(null)
   const [viagem, setViagem] = useState(null)
-  const estado = useRef({ mapa: false, foco: null, viagem: false, calmo: false, teclado: false, saiuDe: null, mouse: { x: 0, y: 0, ativo: false }, giro: { y: 0, preso: false } })
+  const estado = useRef({ mapa: false, foco: null, viagem: false, calmo: false, teclado: false, saiuDe: null, mouse: { x: 0, y: 0, mexeu: 0, ate: 0 }, giro: { y: 0, preso: false } })
   useEffect(() => { Object.assign(estado.current, { mapa, foco, calmo, viagem: Boolean(viagem) }) }, [mapa, foco, calmo, viagem])
   // Voltar ao mapa por qualquer caminho encerra a viagem.
   if (viagem && !foco) setViagem(null)
@@ -157,15 +157,23 @@ export default function App() {
 
   useEffect(() => {
     const { mouse, giro } = estado.current
-    const mover = (e) => {
+    // O dedo some ao soltar; o mouse fica. A cabeça segue o ponteiro até `ate` e depois volta para o visitante.
+    const apontar = (e) => {
+      if (!e.isPrimary) return
       mouse.x = (e.clientX / innerWidth) * 2 - 1
       mouse.y = 1 - (e.clientY / innerHeight) * 2
-      mouse.ativo = true
-      if (giro.preso) giro.y += e.movementX * 0.009
+      mouse.mexeu = performance.now()
+      mouse.ate = Infinity
     }
-    const segurar = (e) => { estado.current.teclado = false; if (e.target.closest('canvas')) giro.preso = true }
-    const soltar = () => { giro.preso = false }
-    const sair = () => { mouse.ativo = false; giro.preso = false }
+    const mover = (e) => {
+      apontar(e)
+      if (giro.preso && e.pointerType === 'mouse') giro.y += e.movementX * 0.009
+    }
+    const segurar = (e) => { apontar(e); estado.current.teclado = false; if (e.target.closest('canvas')) giro.preso = true }
+    const largar = (espera) => { giro.preso = false; mouse.ate = Math.min(mouse.ate, performance.now() + espera) }
+    const soltar = (e) => { if (e.pointerType === 'mouse') giro.preso = false; else if (e.isPrimary) largar(1100) }
+    const sair = () => largar(350)
+    const fora = (e) => { if (!e.relatedTarget && e.pointerType === 'mouse') sair() }
     const tecla = (e) => {
       estado.current.teclado = true
       if (e.key !== 'Escape') return
@@ -174,7 +182,7 @@ export default function App() {
       else if (m) ir('')
     }
     const rolar = (e) => { if (e.deltaY > 20 && !estado.current.mapa) ir('mapa') }
-    const ouvintes = { pointermove: mover, pointerdown: segurar, pointerup: soltar, pointercancel: sair, blur: sair, keydown: tecla, wheel: rolar }
+    const ouvintes = { pointermove: mover, pointerdown: segurar, pointerup: soltar, pointercancel: sair, pointerout: fora, blur: sair, keydown: tecla, wheel: rolar }
     for (const [nome, f] of Object.entries(ouvintes)) addEventListener(nome, f, { passive: true })
     return () => { for (const [nome, f] of Object.entries(ouvintes)) removeEventListener(nome, f) }
   }, [ir])

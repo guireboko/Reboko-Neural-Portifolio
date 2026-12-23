@@ -1,9 +1,13 @@
 import * as THREE from 'three'
-import medidas from './relevo.json'
+import medidas from './medidas.json'
 
 /** Centímetros da foto para unidades da cena. */
 const K = 0.125
-const { largura, altura, passo, f, cx, cy, z: fundo, origem, pivo } = medidas
+const { vertices, indices, f, cx, cy, altura, origem, cabelo } = medidas
+/** Onde o crânio apoia no pescoço, um pouco abaixo e atrás das orelhas: é em volta daqui que a cabeça gira. */
+const NUCA = [-0.05, -0.3, -0.25]
+/** A luz de recorte nas bordas do retrato. Trocar o fundo da abertura pede só mexer aqui. */
+export const CONTORNO = { esquerda: [0.42, 0.46, 0.6], direita: [0.62, 0.5, 0.4], forca: 0.1 }
 
 const baixar = async (endereco) => {
   const r = await fetch(endereco)
@@ -13,13 +17,15 @@ const baixar = async (endereco) => {
 
 /** O movimento da cabeça e a onda que abre a testa, iguais na foto e nos pontos. */
 const comum = /* glsl */ `
-uniform vec2 uGiro;uniform vec3 uPivo;uniform float uTempo;
+uniform vec3 uGiro;uniform mat3 uCorpo;uniform vec3 uPivo;uniform float uTempo;
 float h1(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float v1(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
 return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float onda(vec3 p){return clamp(length((p.xy-vec2(0.,.72))*vec2(1.,.85))/3.9+(v1(p*3.2)-.5)*.2+(v1(p*13.)-.5)*.08,0.,1.);}
-mat3 giro(float w){float a=uGiro.x*w,b=uGiro.y*w,c=cos(a),s=sin(a),d=cos(b),e=sin(b);return mat3(c,0.,-s,0.,1.,0.,s,0.,c)*mat3(1.,0.,0.,0.,d,e,0.,-e,d);}
-vec3 mover(vec3 p,float w){p=giro(w)*(p-uPivo)+uPivo;float r=sin(uTempo*1.25);p.y+=r*.010;p.z+=r*.016*(1.-w);return p;}`
+// Do pescoço para cima: virar, inclinar e tombar. uCorpo leva o retrato todo, ombros incluídos, sem mexer no cérebro.
+mat3 cabeca(float w){vec3 c=cos(uGiro*w),s=sin(uGiro*w);return mat3(c.x,0.,-s.x,0.,1.,0.,s.x,0.,c.x)*mat3(1.,0.,0.,0.,c.y,s.y,0.,-s.y,c.y)*mat3(c.z,s.z,0.,-s.z,c.z,0.,0.,0.,1.);}
+mat3 giro(float w){return uCorpo*cabeca(w);}
+vec3 mover(vec3 p,float w){p=cabeca(w)*(p-uPivo)+uPivo;float r=sin(uTempo*1.25);p.y+=r*.010;p.z+=r*.016*(1.-w);return uCorpo*p;}`
 
 /** A cena passa pelo tom ACES no fim; isto desfaz a conta para a foto sair com a cor original. */
 const semTom = /* glsl */ `
@@ -33,53 +39,59 @@ vec3 semTom(vec3 c){
 /** Distância da câmera do site ao retrato, na escala dele: computador e celular. */
 const LONGE = [7.9, 14.1]
 
-function lerRelevo(dados, celular) {
-  const n = largura * altura
-  const z = new Int16Array(dados, 0, n)
-  const w = new Uint8Array(dados, n * 2, n)
-  const pos = new Float32Array(n * 3)
-  const uv = new Float32Array(n * 2)
-  const peso = Float32Array.from(w, (v) => v / 255)
-  for (let i = 0; i < n; i++) {
-    const u = (i % largura) * passo
-    const v = Math.floor(i / largura) * passo
-    const d = z[i] / 1000 + fundo
-    // A foto foi tirada de perto. Abrir cada ponto conforme a distância da câmera do site refaz o mesmo contorno, sem sobras no maxilar.
-    const fz = (-d - origem[2]) * K
-    const abre = (-origem[2] * (1 - fz / LONGE[+celular])) / f
-    pos.set([((u - cx) * abre - origem[0]) * K, (-(v - cy) * abre - origem[1]) * K, fz], i * 3)
-    uv.set([u / ((largura - 1) * passo), 1 - v / 870], i * 2)
-  }
-  return { pos, uv, peso }
+/** Da câmera da foto (cm) para a cena. A foto foi tirada de perto: abrir cada ponto conforme a distância da câmera do site refaz o mesmo contorno. */
+function levar(x, y, z, celular, saida, i) {
+  const fundo = (z - origem[2]) * K
+  const abre = (origem[2] / z) * (1 - fundo / LONGE[+celular])
+  saida[i] = (x * abre - origem[0]) * K
+  saida[i + 1] = (y * abre - origem[1]) * K
+  saida[i + 2] = fundo
 }
 
-const lerFoto = (imagem) => {
-  const c = document.createElement('canvas')
-  c.width = imagem.width
-  c.height = imagem.height
-  const x = c.getContext('2d', { willReadFrequently: true })
-  x.drawImage(imagem, 0, 0)
-  return x.getImageData(0, 0, c.width, c.height)
+/** Pele, olhos e camisa: malha pronta, já encaixada na foto. */
+function lerMalha(dados, celular) {
+  let onde = 0
+  const ler = (Tipo, n) => { const v = new Tipo(dados, onde, n); onde += v.byteLength; return v }
+  const [bruto, uv, normal, indice, raios, peso] = [ler(Uint16Array, vertices * 3), ler(Uint16Array, vertices * 2), ler(Int16Array, vertices * 3), ler(Uint16Array, indices), ler(Uint16Array, cabelo.colunas * cabelo.linhas), ler(Uint8Array, vertices)]
+  const pos = new Float32Array(vertices * 3)
+  const borda = new Uint8Array(vertices)
+  const some = THREE.MathUtils.smoothstep
+  for (let i = 0; i < vertices; i++) {
+    const [u, v, d] = [bruto[i * 3] / 50 - 200, bruto[i * 3 + 1] / 50 - 200, bruto[i * 3 + 2] / 800]
+    levar(((u - cx) * d) / f, (-(v - cy) * d) / f, -d, celular, pos, i * 3)
+    borda[i] = 255 * some(1 - v / altura, 0, 0.13) * some(u, 0, 40) * some(800 - u, 0, 40)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2, true))
+  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3, true))
+  g.setAttribute('aPeso', new THREE.BufferAttribute(peso, 1, true))
+  g.setAttribute('aBorda', new THREE.BufferAttribute(borda, 1, true))
+  g.setIndex(new THREE.BufferAttribute(indice, 1))
+  return { g, raios }
 }
 
-function malha({ pos, uv, peso }, foto) {
-  const visivel = (i) => {
-    const x = Math.min(foto.width - 1, (i % largura) * passo)
-    const y = Math.min(foto.height - 1, Math.floor(i / largura) * passo)
-    for (const [a, b] of [[0, 0], [-3, 0], [3, 0], [0, -3], [0, 3]]) if (foto.data[(THREE.MathUtils.clamp(y + b, 0, foto.height - 1) * foto.width + THREE.MathUtils.clamp(x + a, 0, foto.width - 1)) * 4 + 3] > 4) return true
-    return false
-  }
-  const vale = Array.from({ length: largura * altura }, (_, i) => visivel(i))
+/** O cabelo é uma casca em volta do crânio: um raio para cada direção. */
+function lerCabelo(raios, celular) {
+  const { centro, colunas, linhas, de, ate, eixos } = cabelo
+  const pos = new Float32Array(colunas * linhas * 3)
+  const uv = new Float32Array(colunas * linhas * 2)
   const indice = []
-  for (let j = 0; j < altura - 1; j++) for (let i = 0; i < largura - 1; i++) {
-    const a = j * largura + i
-    const [b, c, d] = [a + 1, a + largura, a + largura + 1]
-    if (vale[a] || vale[b] || vale[c] || vale[d]) indice.push(a, c, b, b, c, d)
+  for (let j = 0; j < linhas; j++) for (let i = 0; i < colunas; i++) {
+    const n = j * colunas + i
+    const a = (i / (colunas - 1)) * 2 * Math.PI - Math.PI
+    const e = THREE.MathUtils.degToRad(de + (j / (linhas - 1)) * (ate - de))
+    const h = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)]
+    const c = eixos.map((l, k) => centro[k] + (l[0] * h[0] + l[1] * h[1] + l[2] * h[2]) * (raios[n] / 3000))
+    levar(c[0], c[1], c[2], celular, pos, n * 3)
+    uv.set([i / (colunas - 1), j / (linhas - 1)], n * 2)
+    if (i < colunas - 1 && j < linhas - 1) indice.push(n, n + 1, n + colunas, n + 1, n + colunas + 1, n + colunas)
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-  g.setAttribute('aPeso', new THREE.BufferAttribute(peso, 1))
+  g.setAttribute('aPeso', new THREE.BufferAttribute(new Float32Array(colunas * linhas).fill(1), 1))
+  g.setAttribute('aBorda', new THREE.BufferAttribute(new Float32Array(colunas * linhas).fill(1), 1))
   g.setIndex(indice)
   g.computeVertexNormals()
   return g
@@ -95,23 +107,102 @@ function passagem(quantos) {
   return new THREE.BufferAttribute(p, 3)
 }
 
-/** Cada ponto nasce em um lugar da foto, com a cor dela, e já sabe seu lugar na passagem. */
-function semear({ pos, peso }, foto, alvo, total) {
+/** Sorte com semente: os fios nascem sempre iguais. */
+const dado = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+
+/** Fios soltos sobre a casca. São mais densos onde a foto não chega; na frente só quebram o contorno. */
+function pentear(casca, foto, total) {
+  const { colunas, linhas } = cabelo
+  const [p, n] = [casca.attributes.position.array, casca.attributes.normal.array]
+  const sorte = dado(7)
+  const gomos = 4
+  const pos = [], tg = [], lado = [], cor = [], nor = [], indice = []
+  const [raiz, fora, rumo, aux] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+  for (let feitos = 0, voltas = 0; feitos < total && voltas < total * 12; voltas++) {
+    const i = Math.floor(sorte() * (colunas - 1))
+    const j = Math.floor((Math.asin(sorte() * 1.76 - 0.76) * 180 / Math.PI - cabelo.de) / (cabelo.ate - cabelo.de) * (linhas - 1))
+    if (j < 1 || j > linhas - 2) continue
+    const v = j * colunas + i
+    fora.fromArray(n, v * 3)
+    const k = (Math.floor((1 - j / (linhas - 1)) * (foto.height - 1)) * foto.width + Math.floor((i / (colunas - 1)) * (foto.width - 1))) * 4
+    if ([0, -10, 10, -10 * foto.width, 10 * foto.width].some((q) => (foto.data[k + q * 4 + 3] ?? 255) < 215)) continue
+    const deFrente = THREE.MathUtils.smoothstep(fora.z, 0.3, 0.62)
+    if (sorte() < deFrente * 0.93) continue
+    raiz.fromArray(p, v * 3).addScaledVector(fora, -0.03)
+    // Penteado curto: cai para a frente e para baixo, com bastante desordem.
+    aux.set(sorte() - 0.5, sorte() - 0.5, sorte() - 0.5).multiplyScalar(1.9)
+    rumo.set(0, -0.55, 0.5).add(aux)
+    rumo.addScaledVector(fora, -rumo.dot(fora)).normalize()
+    const comprido = (0.08 + sorte() * 0.1) * (j / linhas < 0.5 ? 0.45 : 1)
+    const ergue = 0.14 + sorte() * 0.3
+    const luz = 0.8 + sorte() * 0.65
+    const base = pos.length / 3
+    for (let q = 0; q <= gomos; q++) {
+      const t = q / gomos
+      aux.copy(raiz).addScaledVector(rumo, comprido * t).addScaledVector(fora, comprido * ergue * (1.6 * t - 1.1 * t * t))
+      for (const l of [-1, 1]) {
+        pos.push(aux.x, aux.y, aux.z)
+        tg.push(rumo.x + fora.x * ergue * (1.6 - 2.2 * t), rumo.y + fora.y * ergue * (1.6 - 2.2 * t), rumo.z + fora.z * ergue * (1.6 - 2.2 * t))
+        lado.push(l * (1 - t * 0.85) * (0.6 + 0.4 * sorte()))
+        nor.push(fora.x, fora.y, fora.z)
+        for (let e = 0; e < 3; e++) cor.push(Math.min(255, foto.data[k + e] * luz))
+      }
+      if (q < gomos) { const b = base + q * 2; indice.push(b, b + 1, b + 2, b + 1, b + 3, b + 2) }
+    }
+    feitos++
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+  g.setAttribute('aRumo', new THREE.Float32BufferAttribute(tg, 3))
+  g.setAttribute('aLado', new THREE.Float32BufferAttribute(lado, 1))
+  g.setAttribute('aCor', new THREE.BufferAttribute(new Uint8Array(cor), 3, true))
+  g.setIndex(indice)
+  return g
+}
+
+const lerFoto = (imagem, reduz = 1) => {
+  const c = document.createElement('canvas')
+  c.width = imagem.width / reduz
+  c.height = imagem.height / reduz
+  const x = c.getContext('2d', { willReadFrequently: true })
+  x.drawImage(imagem, 0, 0, c.width, c.height)
+  return x.getImageData(0, 0, c.width, c.height)
+}
+
+/** Cada ponto nasce em um lugar da pele, da camisa ou do cabelo, com a cor dali, e já sabe seu lugar na passagem. */
+function semear(fontes, alvo, total) {
   const [p, cor, w, destino] = [new Float32Array(total * 3), new Uint8Array(total * 3), new Float32Array(total), new Float32Array(total * 3)]
-  for (let i = 0; i < total;) {
-    const [u, v] = [Math.random() * (largura - 1.01), Math.random() * (altura - 1.01)]
-    const k = (Math.min(foto.height - 1, Math.floor(v * passo)) * foto.width + Math.min(foto.width - 1, Math.floor(u * passo))) * 4
-    if (foto.data[k + 3] < 200 || (v * passo > 800 && Math.random() < 0.6)) continue
-    const a = Math.floor(v) * largura + Math.floor(u)
-    const [s, t] = [u % 1, v % 1]
+  // Só o que se vê de frente; triângulos maiores recebem mais pontos.
+  const tri = []
+  let soma = 0
+  fontes.forEach(({ g }, n) => {
+    const [q, x] = [g.attributes.position.array, g.index.array]
+    for (let i = 0; i < x.length; i += 3) {
+      const [a, b, c] = [x[i] * 3, x[i + 1] * 3, x[i + 2] * 3]
+      const area = (q[b] - q[a]) * (q[c + 1] - q[a + 1]) - (q[c] - q[a]) * (q[b + 1] - q[a + 1])
+      if (area > 1e-7) tri.push([(soma += area), n, x[i], x[i + 1], x[i + 2]])
+    }
+  })
+  for (let i = 0, voltas = 0; i < total && voltas < total * 20; voltas++) {
+    const r = Math.random() * soma
+    let [de, ate] = [0, tri.length - 1]
+    while (de < ate) { const m = (de + ate) >> 1; if (tri[m][0] < r) de = m + 1; else ate = m }
+    const [, n, ...v] = tri[de]
+    const { g, foto } = fontes[n]
+    let [s, t] = [Math.random(), Math.random()]
+    if (s + t > 1) [s, t] = [1 - s, 1 - t]
+    const k3 = [1 - s - t, s, t]
+    const em = (nome, e) => { const at = g.attributes[nome]; return k3.reduce((x, k, j) => x + k * at.getComponent(v[j], e), 0) }
+    const k = (Math.floor((1 - em('uv', 1)) * (foto.height - 1)) * foto.width + Math.floor(em('uv', 0) * (foto.width - 1))) * 4
+    if (foto.data[k + 3] < 200 || em('aBorda', 0) < 0.4) continue
     const b = Math.floor(Math.random() * alvo.count)
     for (let e = 0; e < 3; e++) {
-      const q = (j) => pos[j * 3 + e]
-      p[i * 3 + e] = (q(a) * (1 - s) + q(a + 1) * s) * (1 - t) + (q(a + largura) * (1 - s) + q(a + largura + 1) * s) * t
+      p[i * 3 + e] = em('position', e)
       cor[i * 3 + e] = foto.data[k + e]
       destino[i * 3 + e] = alvo.array[b * 3 + e]
     }
-    w[i++] = peso[a]
+    w[i++] = em('aPeso', 0)
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(p, 3))
@@ -122,28 +213,57 @@ function semear({ pos, peso }, foto, alvo, total) {
   return g
 }
 
-const retratoVert = comum + /* glsl */ `
-attribute float aPeso;varying vec2 vUv;varying vec3 vL,vN,vA,vM;
-void main(){vUv=uv;vL=position;vA=normalize(normal);vN=normalize(mat3(modelMatrix)*giro(aPeso)*normal);
-vec4 m=modelMatrix*vec4(mover(position,aPeso),1.);vM=normalize(cameraPosition-m.xyz);gl_Position=projectionMatrix*viewMatrix*m;}`
-const retratoFrag = comum + semTom + /* glsl */ `
-uniform sampler2D uFoto;uniform float uSumir;uniform vec3 uLuz;varying vec2 vUv;varying vec3 vL,vN,vA,vM;
+const luzVert = /* glsl */ `
+varying mat3 vGiro,vCena;varying vec3 vL,vA,vM;
+/** O estúdio fica preso à direção da câmera, para o retrato em repouso ter exatamente a luz da foto. */
+mat3 estudio(){vec3 d=normalize(cameraPosition-modelMatrix[3].xyz);float a=atan(d.x,d.z),c=cos(a),s=sin(a);return mat3(c,0.,s,0.,1.,0.,-s,0.,c);}
+vec4 pousar(vec3 p,float w){vL=p;vA=normal;mat3 m=mat3(modelMatrix)/length(modelMatrix[0].xyz);vCena=estudio();vGiro=m*giro(w);vec4 q=modelMatrix*vec4(mover(p,w),1.);vM=cameraPosition-q.xyz;return q;}`
+const luzFrag = /* glsl */ `
+uniform float uSumir,uForca;uniform vec3 uLuz,uEsquerda,uDireita;varying mat3 vGiro,vCena;varying vec3 vL,vA,vM;
+const vec3 CHAVE=vec3(-.56,.38,.74);
+float difusa(vec3 n){return .42+.9*pow(clamp(dot(n,CHAVE)*.62+.38,0.,1.),1.4);}
+float brilho(vec3 n,vec3 v,float p){return pow(max(dot(n,normalize(CHAVE+v)),0.),p);}
+vec3 acender(vec3 c,vec3 n0,float dureza,float forca){
+  // A luz da foto já está na cor. Aqui entra só a diferença entre a pose da foto e a pose de agora.
+  vec3 n=normalize(vCena*(vGiro*n0)),v=normalize(vCena*vM),z=vec3(0.,0.,1.);
+  c*=clamp(difusa(n)/difusa(n0),.35,1.75);
+  c+=vec3(1.,.93,.86)*max(brilho(n,v,dureza)-brilho(n0,z,dureza),-.25*c.g)*forca*smoothstep(.02,.35,c.r);
+  float ponta=max(dot(n,normalize(uLuz)),0.);c*=.9+.2*ponta*ponta;
+  float rim=pow(1.-clamp(dot(n,v),0.,1.),2.4);
+  return c+(uEsquerda*smoothstep(.1,-.9,n.x)+uDireita*smoothstep(.2,1.,n.x)*.35)*rim*uForca*smoothstep(.01,.3,c.r);}
+float queimar(){float o=onda(vL)-uSumir*1.12+.02;if(uSumir>.001&&o<0.)discard;return o;}
+vec4 fechar(vec3 c,float a,float o){c=semTom(c);if(uSumir>.001)c+=vec3(1.5,.62,.3)*(1.-smoothstep(0.,.05,o))*1.4;return vec4(c,a);}
+/** Poros e fios: o claro-escuro fino da própria foto inclina a superfície. */
+float fino(sampler2D t,vec2 u){const vec3 l=vec3(.3,.59,.11);return dot(texture2D(t,u).rgb,l)-dot(texture2D(t,u,3.).rgb,l);}
+vec3 relevo(sampler2D t,vec2 u,vec3 n,float k){
+  vec2 dx=dFdx(u),dy=dFdy(u);float h=fino(t,u);vec2 d=vec2(fino(t,u+dx)-h,fino(t,u+dy)-h)*k;
+  vec3 px=dFdx(vL),py=dFdy(vL),a=cross(py,n),b=cross(n,px);float e=dot(px,a);
+  vec3 g=(a*d.x+b*d.y)*sign(e);return normalize(max(abs(e),1e-9)*n-g);}`
+const peleVert = comum + luzVert + /* glsl */ `
+attribute float aPeso,aBorda;varying vec2 vUv;varying float vB;
+void main(){vUv=uv;vB=aBorda;gl_Position=projectionMatrix*viewMatrix*pousar(position,aPeso);}`
+const peleFrag = comum + semTom + luzFrag + /* glsl */ `
+uniform sampler2D uPele;varying vec2 vUv;varying float vB;
 void main(){
-  vec4 t=texture2D(uFoto,vUv);
-  float a=t.a*smoothstep(0.,.13,vUv.y)*smoothstep(0.,.05,vUv.x)*smoothstep(1.,.95,vUv.x);
-  float o=onda(vL)-uSumir*1.12+.02;
-  if(a<.012||(uSumir>.001&&o<0.))discard;
-  vec3 n=normalize(vN),k=normalize(vec3(.62,.3,.72));
-  // A luz da foto continua lá; virar a cabeça só a faz andar um pouco pelo rosto.
-  float vira=dot(n,k)-dot(normalize(vA),k);
-  float ponta=max(dot(n,normalize(uLuz)),0.);
-  vec3 c=t.rgb*(1.+vira*.75)*(.9+.2*ponta*ponta);
-  float rim=pow(1.-clamp(dot(n,normalize(vM)),0.,1.),2.4);
-  c+=(vec3(.42,.16,.85)*smoothstep(.1,-.9,n.x)+vec3(.9,.34,.2)*smoothstep(.2,1.,n.x)*.35)*rim*.09*smoothstep(.12,.4,t.r);
-  c=semTom(c);
-  if(uSumir>.001)c+=vec3(1.5,.62,.3)*(1.-smoothstep(0.,.05,o))*1.4;
-  gl_FragColor=vec4(c,a);
-}`
+  vec4 t=texture2D(uPele,vUv);float a=t.a*vB;if(a<.012)discard;float o=queimar();
+  vec3 n=relevo(uPele,vUv,normalize(vA),.006);
+  gl_FragColor=fechar(acender(t.rgb,n,26.,.16*step(vUv.x,.75)*step(.25,vUv.y)),a,o);}`
+const cascaFrag = comum + semTom + luzFrag + /* glsl */ `
+uniform sampler2D uCabelo;varying vec2 vUv;varying float vB;
+void main(){
+  vec4 t=texture2D(uCabelo,vUv);vec3 g=normalize(vA);
+  // Perto do contorno a casca se desfaz em fios, em vez de terminar em um corte.
+  float nv=dot(normalize(vGiro*g),normalize(vM)),f=v1(vec3(vUv*vec2(620.,170.),0.));
+  float a=t.a*smoothstep(0.,.14,nv+(f-.5)*.16);if(a<.02)discard;float o=queimar();
+  vec3 n=relevo(uCabelo,vUv,g,.02);
+  gl_FragColor=fechar(acender(t.rgb,n,14.,.09),a,o);}`
+const fioVert = comum + luzVert + /* glsl */ `
+attribute vec3 aRumo,aCor;attribute float aLado;varying vec3 vCor;varying float vF;
+void main(){vCor=pow(aCor,vec3(2.2));vec4 q=pousar(position,1.);vec3 r=normalize(vGiro*aRumo),l=normalize(cross(r,normalize(vM)));
+q.xyz+=l*aLado*.0036*length(modelMatrix[0].xyz);vF=abs(aLado);gl_Position=projectionMatrix*viewMatrix*q;}`
+const fioFrag = comum + semTom + luzFrag + /* glsl */ `
+varying vec3 vCor;varying float vF;
+void main(){float o=queimar();gl_FragColor=fechar(acender(vCor,normalize(vA),14.,.05),1.,o);}`
 const pontosVert = comum + semTom + /* glsl */ `
 uniform float uPensar,uTamanho,uEscala,uSumir,uFormar;
 attribute float aPeso,aSorte;attribute vec3 aCerebro,aCor;varying vec3 vCor;varying float vF;
@@ -175,15 +295,23 @@ const pontosFrag = /* glsl */ `varying vec3 vCor;varying float vF;
 void main(){vec2 q=gl_PointCoord-.5;if(dot(q,q)>.25)discard;gl_FragColor=vec4(vCor*vF,1.);}`
 
 export async function montar(uniforms, celular) {
-  const [relevoBruto, textura] = await Promise.all([baixar('/models/eu-relevo.bin'), new THREE.TextureLoader().loadAsync('/models/eu.webp')])
-  Object.assign(textura, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 })
-  Object.assign(uniforms, { uFoto: { value: textura }, uPivo: { value: new THREE.Vector3(...pivo.map((v, i) => (v - origem[i]) * K)) } })
-  const foto = lerFoto(textura.image)
-  const relevo = lerRelevo(relevoBruto, celular)
-  const retrato = new THREE.Mesh(malha(relevo, foto), new THREE.ShaderMaterial({ uniforms, vertexShader: retratoVert, fragmentShader: retratoFrag, transparent: true }))
-  retrato.renderOrder = 1
+  const imagem = (n) => new THREE.TextureLoader().loadAsync(`/models/${n}.webp`)
+  const [malhaBruta, texPele, texCabelo] = await Promise.all([baixar('/models/eu-malha.bin'), imagem('eu-pele'), imagem('eu-cabelo')])
+  for (const t of [texPele, texCabelo]) Object.assign(t, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 })
+  Object.assign(uniforms, { uPele: { value: texPele }, uCabelo: { value: texCabelo }, uForca: { value: CONTORNO.forca }, uEsquerda: { value: new THREE.Vector3(...CONTORNO.esquerda) }, uDireita: { value: new THREE.Vector3(...CONTORNO.direita) }, uPivo: { value: new THREE.Vector3(...NUCA) } })
+  const { g: corpo, raios } = lerMalha(malhaBruta, celular)
+  const casca = lerCabelo(raios, celular)
+  const [fotoPele, fotoCabelo] = [lerFoto(texPele.image, 4), lerFoto(texCabelo.image, 2)]
+  const retrato = new THREE.Group()
+  const partes = [[corpo, peleVert, peleFrag, true], [casca, peleVert, cascaFrag, true], [pentear(casca, fotoCabelo, celular ? 5000 : 14000), fioVert, fioFrag, false]]
+  partes.forEach(([g, vertexShader, fragmentShader, transparent], i) => {
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, side: transparent ? THREE.FrontSide : THREE.DoubleSide }))
+    m.renderOrder = 1 + i * 0.1
+    m.frustumCulled = false
+    retrato.add(m)
+  })
 
-  const poeira = new THREE.Points(semear(relevo, foto, passagem(8000), celular ? 22000 : 60000), new THREE.ShaderMaterial({ uniforms, vertexShader: pontosVert, fragmentShader: pontosFrag }))
+  const poeira = new THREE.Points(semear([{ g: corpo, foto: fotoPele }, { g: casca, foto: fotoCabelo }], passagem(8000), celular ? 22000 : 60000), new THREE.ShaderMaterial({ uniforms, vertexShader: pontosVert, fragmentShader: pontosFrag }))
   poeira.frustumCulled = false
   return { retrato, poeira }
 }

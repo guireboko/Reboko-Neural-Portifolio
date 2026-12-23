@@ -1,6 +1,6 @@
 # Créditos
 
-O relevo do retrato 3D usa a foto de perfil do Guilherme e a profundidade de uma cabeça do [ICT-FaceKit](https://github.com/USC-ICT/ICT-FaceKit), da USC, ajustada ao rosto dele.
+A cabeça do retrato 3D é a malha do [ICT-FaceKit](https://github.com/USC-ICT/ICT-FaceKit), da USC, ajustada ao rosto do Guilherme e coberta com a foto de perfil dele. O cabelo, os olhos e a camisa são feitos a partir da mesma foto, em `scripts/retrato`.
 
 ```
 MIT License
