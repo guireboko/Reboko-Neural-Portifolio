@@ -7,6 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { montar } from '../eu/retrato'
+import { criarPiscada, piscar } from '../eu/piscada'
 import { montarAtlas } from './atlas'
 import { mola } from './caminho'
 import { Cerebro } from './Cerebro'
@@ -41,6 +42,7 @@ function Eu({ partes, uniforms, estado, celular }) {
   const grupo = useRef()
   const molas = useRef({ yaw: { x: 0, v: 0 }, pitch: { x: 0, v: 0 }, luzX: { x: 0, v: 0 }, luzY: { x: 0, v: 0 }, ombros: { x: 0, v: 0 }, ombrosAlto: { x: 0, v: 0 }, frente: { x: DE_FRENTE[+celular], v: 0 }, inclina: { x: INCLINA[+celular], v: 0 }, x: { x: LUGAR[+celular][0], v: 0 }, y: { x: LUGAR[+celular][1], v: 0 }, s: { x: LUGAR[+celular][2], v: 0 } })
   const quadro = useRef(0)
+  const pisca = useRef(criarPiscada())
   const alvo = useMemo(() => ({ x: 0, y: 0 }), [])
   const sensor = useMemo(() => ({ meio: null, beta: 0, gamma: 0 }), [])
   useEffect(() => (celular ? ouvirInclinacao(sensor) : undefined), [celular, sensor])
@@ -66,6 +68,7 @@ function Eu({ partes, uniforms, estado, celular }) {
     else mirarInclinado(alvo, sensor, dt)
     // Enquanto os pontos montam o rosto ele fica de frente; só depois procura o ponteiro.
     const inteiro = 1 - uniforms.uSumir.value
+    piscar(pisca.current, uniforms.uPisca.value, dt, inteiro > 0.999 && !mapa && !calmo)
     alvo.x *= inteiro
     alvo.y *= inteiro
     const luzX = mola(m.luzX, fracao(alvo.x), OLHAR.T_LUZ, dt)
@@ -128,7 +131,7 @@ export function Cena({ estado, areas, mapa, foco, escolher, celular, aoCarregar,
   const [degrau, setDegrau] = useState(0)
   const nitidez = celular ? 1.5 : 1.75
   const uniforms = useMemo(() => ({
-    uTempo: { value: 0 }, uSumir: { value: 0 }, uPensar: { value: 0 }, uVoo: { value: 0 },
+    uPisca: { value: new THREE.Vector2() }, uTempo: { value: 0 }, uSumir: { value: 0 }, uPensar: { value: 0 }, uVoo: { value: 0 },
     uTesta: { value: new THREE.Vector4() }, uCentro: { value: new THREE.Vector3() }, uTelaPx: { value: new THREE.Vector2(0.001, 0) }, uSinal: { value: new THREE.Vector4(-1, 0, 1, 0) }, uCorSinal: { value: new THREE.Color() }, uChegou: { value: 1 },
     uTamanho: { value: 10 }, uEscala: { value: 1 }, uFormar: { value: 0 }, uGiro: { value: new THREE.Vector3() }, uCorpo: { value: new THREE.Matrix3() }, uVista: { value: new THREE.Vector3(0, 0, 1) }, uLuz: { value: new THREE.Vector3(0, 0, 1) },
   }), [])
