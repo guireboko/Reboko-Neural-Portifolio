@@ -10,7 +10,7 @@ const temWebgl = (() => {
 const pedido = temWebgl && import('./cosmos/Cena').then((m) => ({ default: m.Cena }))
 const Cena = lazy(() => pedido)
 // Os arquivos do retrato vêm junto com o 3D, sem esperar ele abrir para só então pedir.
-if (temWebgl) for (const [arquivo, as] of [['eu.webp', 'image'], ['eu-relevo.bin', 'fetch'], ['cerebro.bin', 'fetch']]) preload(`/models/${arquivo}`, { as, crossOrigin: 'anonymous' })
+if (temWebgl) for (const [arquivo, as] of [['eu-pele.webp', 'image'], ['eu-cabelo.webp', 'image'], ['eu-malha.bin', 'fetch'], ['cerebro.bin', 'fetch']]) preload(`/models/${arquivo}`, { as, crossOrigin: 'anonymous' })
 /** Navegador que bloqueia o armazenamento dá erro só de tocar em localStorage. */
 const guardado = {
   ler: () => { try { return localStorage.getItem('lingua') } catch { return null } },
